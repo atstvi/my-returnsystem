@@ -6268,11 +6268,12 @@ html.pjb-fs-lock{overflow:hidden}
 .wish-catgroup-head{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)}
 .wish-catgroup-name{font-size:var(--text-base);font-weight:var(--fw-bold);color:var(--fg-1)}
 .wish-catgroup-count{font-size:var(--text-xs);color:var(--fg-4);background:var(--bg-sunken);border-radius:var(--r-full);padding:1px 8px}
-.wish-masonry{column-gap:var(--sp-4);column-count:2}
-@media(min-width:720px){.wish-masonry{column-count:3}}
-@media(min-width:1080px){.wish-masonry{column-count:4}}
-.wish-card{break-inside:avoid;-webkit-column-break-inside:avoid;margin-bottom:var(--sp-4);border-radius:var(--r-lg);background:var(--bg-card);border:.5px solid var(--border-subtle);box-shadow:var(--elev-1);overflow:hidden;cursor:pointer;transition:box-shadow var(--t-snap),transform var(--t-snap);position:relative}
-.wish-card:hover{box-shadow:var(--elev-2);transform:translateY(-2px)}
+/* 무드보드: CSS 다단(column-count) 대신 칸(div)을 직접 나눈다 — iPad Safari(WebKit)는 다단 안의
+   둥근·잘림(overflow)·이동(transform)·겹침(z-index) 카드를 안 그려서 항목이 통째로 안 보였다. */
+.wish-masonry{display:flex;align-items:flex-start;gap:var(--sp-4)}
+.wish-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:var(--sp-4)}
+.wish-card{border-radius:var(--r-lg);background:var(--bg-card);border:.5px solid var(--border-subtle);box-shadow:var(--elev-1);overflow:hidden;cursor:pointer;transition:box-shadow var(--t-snap),transform var(--t-snap);position:relative}
+@media (hover:hover){.wish-card:hover{box-shadow:var(--elev-2);transform:translateY(-2px)}}
 .wish-card.picked{outline:2px solid var(--accent);outline-offset:-2px}
 .wish-img{width:100%;display:block;background:var(--bg-sunken);object-fit:cover}
 .wish-img-empty{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--bg-sunken),var(--bg-raised));color:var(--fg-4)}
@@ -6389,7 +6390,7 @@ html.pjb-fs-lock{overflow:hidden}
 .wish-cextras{font-size:var(--text-xs);color:var(--fg-3);display:flex;flex-direction:column;gap:2px}
 .wish-cextras b{color:var(--fg-2)}
 .wish-cmuted{color:var(--fg-4)}
-@media(max-width:560px){.wish-masonry{column-count:2}.hobby-wish{padding:var(--sp-4) var(--sp-4) var(--sp-10)}.wish-row2{grid-template-columns:1fr}}
+@media(max-width:560px){.wish-masonry{gap:var(--sp-3)}.wish-col{gap:var(--sp-3)}.hobby-wish{padding:var(--sp-4) var(--sp-4) var(--sp-10)}.wish-row2{grid-template-columns:1fr}}
 
 /* Category cards — the heart of the hobby page */
 .cat-cards{display:flex;flex-direction:column;gap:var(--sp-3);max-height:none;overflow:visible}
@@ -59632,6 +59633,18 @@ function wishCardHtml(w){
     +'<div class="wish-cardfoot">'+link+'<span class="wish-spacer"></span><button class="wish-mini" type="button" data-wishedit="'+wishEsc(w.id)+'" data-wishstop>편집</button></div>'
     +'</div></article>';
 }
+/* 무드보드 칸 수: 보드 너비 기준(폰 2 · 패드 3 · 넓은 화면 4) */
+var _wishCols=0, _wishBoardOrder=[];
+function wishColCount(board){
+  var w=(board&&board.clientWidth)||(typeof window!=='undefined'?window.innerWidth:0)||0;
+  return w>=960?4:(w>=600?3:2);
+}
+/* 왼쪽→오른쪽, 위→아래 읽는 순서대로 칸에 번갈아 담는다(정렬 순서가 그대로 보이게) */
+function wishMasonryHtml(list,n){
+  n=Math.max(1,n|0); var cols=[]; for(var c=0;c<n;c++)cols.push('');
+  list.forEach(function(w,i){ cols[i%n]+=wishCardHtml(w); _wishBoardOrder.push(String(w.id)); });
+  return '<div class="wish-masonry">'+cols.map(function(h){ return '<div class="wish-col">'+h+'</div>'; }).join('')+'</div>';
+}
 function renderWishBoard(){
   var board=document.getElementById('wish-board');if(!board)return;
   var items=wishActive();
@@ -59641,14 +59654,14 @@ function renderWishBoard(){
     renderWishComparebar();return;
   }
   /* 카테고리별 그룹(필터 없을 때). 필터 있으면 한 덩어리. */
-  var html='';
+  var html='', n=wishColCount(board); _wishCols=n; _wishBoardOrder=[];
   if(_wishFilter){
-    html='<div class="wish-masonry">'+wishSorted(items).map(wishCardHtml).join('')+'</div>';
+    html=wishMasonryHtml(wishSorted(items),n);
   }else{
     wishCategories().forEach(function(c){
       var group=wishSorted(items.filter(function(w){return (w.category||'기타').trim()===c.name;}));
       if(!group.length)return;
-      html+='<section class="wish-catgroup"><div class="wish-catgroup-head"><span class="wish-catgroup-name">'+wishEsc(c.name)+'</span><span class="wish-catgroup-count">'+group.length+'</span></div><div class="wish-masonry">'+group.map(wishCardHtml).join('')+'</div></section>';
+      html+='<section class="wish-catgroup"><div class="wish-catgroup-head"><span class="wish-catgroup-name">'+wishEsc(c.name)+'</span><span class="wish-catgroup-count">'+group.length+'</span></div>'+wishMasonryHtml(group,n)+'</section>';
     });
   }
   board.innerHTML=html;
@@ -59696,7 +59709,7 @@ function wishOpenViewer(w, opts){
   opts=opts||{};
   var old=document.getElementById('wish-viewer'); if(old)old.remove();
   /* 이전/다음: 지금 보드에 보이는 순서 */
-  var order=[].map.call(document.querySelectorAll('#wish-board [data-wishcard]'),function(c){return c.getAttribute('data-wishcard');});
+  var order=(_wishBoardOrder&&_wishBoardOrder.length)?_wishBoardOrder.slice():[].map.call(document.querySelectorAll('#wish-board [data-wishcard]'),function(c){return c.getAttribute('data-wishcard');});
   var pos=order.indexOf(String(w.id));
   var imgs=wishImages(w), st=wishStatusMeta(w.status), cur=w.currency||'KRW', total=wishTotalOrig(w), exSum=wishExtrasSum(w);
   var ico=function(k){ return (typeof rdsIco==='function')?rdsIco(k):''; };
@@ -60033,6 +60046,12 @@ function wishDelete(id){
   else run();
 }
 
+/* 창 너비가 바뀌어 칸 수가 달라지면 무드보드를 다시 나눈다(패드 회전 등) */
+(function(){ var rt=null; window.addEventListener('resize',function(){ clearTimeout(rt); rt=setTimeout(function(){
+  var v=document.getElementById('hobby-wish-view'), b=document.getElementById('wish-board');
+  if(!v||v.hidden||!b||!b.querySelector('.wish-masonry'))return;
+  if(wishColCount(b)!==_wishCols)renderWishBoard();
+},150); }); })();
 /* ── 취미 탭 뷰 전환 + 초기화 ── */
 function hobbySetView(v){
   var body=document.querySelector('#page-hobby .hobby-body');
