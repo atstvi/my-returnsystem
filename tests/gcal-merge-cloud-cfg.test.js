@@ -66,4 +66,30 @@ const c2 = { clientId: 'z' };
 gcalMergeCloudCfg(c2, local);
 t.ok('cloud arg not mutated', c2.clientSecret === undefined && Object.keys(c2).length === 1, JSON.stringify(c2));
 
+// 10. 집중 기록 가져오기(공부 앱 캘린더 ID) — 클라우드 설정이 내려와도 지워지지 않음
+//     (보고: '집중 기록 가져오기 캘린더 ID가 저장 안 되고 자꾸 사라짐')
+const fiLocal = { calendarId: 'study@group.calendar.google.com', label: '열품타', keyword: '', enabled: true, days: 30 };
+r = gcalMergeCloudCfg(cloud, Object.assign({}, local, { focusImport: fiLocal }));
+t.ok('focusImport kept when cloud has none', r.focusImport && r.focusImport.calendarId === fiLocal.calendarId && r.focusImport.label === '열품타', r.focusImport);
+t.ok('kept focusImport is a copy', r.focusImport !== fiLocal);
+r = gcalMergeCloudCfg(Object.assign({}, cloud, { focusImport: { calendarId: '' } }), { focusImport: fiLocal });
+t.ok('focusImport kept when cloud id blank', r.focusImport.calendarId === fiLocal.calendarId, r.focusImport);
+r = gcalMergeCloudCfg(Object.assign({}, cloud, { focusImport: { calendarId: 'new@cal', label: '공부앱' } }), { focusImport: fiLocal });
+t.ok('cloud focusImport wins when it has an id', r.focusImport.calendarId === 'new@cal', r.focusImport);
+r = gcalMergeCloudCfg(Object.assign({}, cloud, { focusImport: { calendarId: 'new@cal' } }), {});
+t.ok('fresh device receives focusImport', r.focusImport.calendarId === 'new@cal', r.focusImport);
+
+// 11. 업로드(fbSanitizeGcalCfg)에 집중 기록 가져오기 포함, 비밀값은 여전히 제외
+const sb2 = { Object, String, Number };
+vm.createContext(sb2);
+vm.runInContext(sliceBlock(html, 'function fbSanitizeGcalCfg(', 'function gcalMergeCloudCfg('), sb2);
+const up = sb2.fbSanitizeGcalCfg(Object.assign({}, local, { focusImport: Object.assign({ color: '#5B8DEF' }, fiLocal) }));
+t.ok('upload carries focusImport', up.focusImport && up.focusImport.calendarId === fiLocal.calendarId && up.focusImport.enabled === true && up.focusImport.days === 30 && up.focusImport.color === '#5B8DEF', up.focusImport);
+t.ok('upload still has no secret/tokens', up.clientSecret === undefined && up._savedToken === undefined && up._savedRefreshToken === undefined && up.eventIds === undefined);
+t.ok('no focusImport uploaded without an id', sb2.fbSanitizeGcalCfg({ focusImport: { calendarId: '' } }).focusImport === undefined);
+t.ok('round trip: upload → other device keeps id', gcalMergeCloudCfg(JSON.parse(JSON.stringify(up)), {}).focusImport.calendarId === fiLocal.calendarId);
+
+// 12. 따로 저장 버튼이 없는 칸 — 바꾸면 바로 저장
+t.ok('focus inputs auto-save on change', /\['gcal-focus-cal','gcal-focus-label','gcal-focus-keyword','gcal-focus-auto','gcal-focus-days'\]\.forEach[\s\S]{0,200}addEventListener\('change',function\(\)\{ try\{ gcalSaveConfig\(true\);/.test(html));
+
 t.done();
