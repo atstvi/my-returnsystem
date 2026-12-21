@@ -6304,6 +6304,9 @@ html.pjb-fs-lock{overflow:hidden}
 .wish-mini:hover{color:var(--fg-2)}
 .wish-empty{text-align:center;padding:var(--sp-10) var(--sp-5);color:var(--fg-4)}
 .wish-empty svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:.5;margin-bottom:var(--sp-3)}
+.wish-cloud{margin-top:var(--sp-5);display:flex;flex-direction:column;align-items:center;gap:var(--sp-2)}
+.wish-cloud-btn{min-height:var(--ctl-h-sm)}
+.wish-cloud-msg{font-size:var(--text-xs);color:var(--fg-3);max-width:320px;line-height:1.5}
 .wish-empty-title{font-size:var(--text-base);font-weight:var(--fw-semibold);color:var(--fg-2);margin-bottom:var(--sp-2)}
 /* compare bar (appears when items picked) */
 .wish-comparebar{position:sticky;bottom:var(--sp-4);z-index:5;display:flex;align-items:center;gap:var(--sp-3);margin-top:var(--sp-4);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-full);background:var(--fg-1);color:var(--bg-card);box-shadow:var(--elev-3);width:fit-content;margin-left:auto;margin-right:auto}
@@ -18295,6 +18298,9 @@ function propagateRepeatEdit(ruleId, fromDate, mode, fields, excludeId){
     if(fields.timeStart!==undefined)t.timeStart=fields.timeStart;
     if(fields.timeEnd!==undefined)t.timeEnd=fields.timeEnd;
     if(fields.travelMin!==undefined)t.travelMin=fields.travelMin;
+    /* 프로젝트는 편집창에서 직접 고르는 값이라 그대로(비우기 포함), 목표는 있을 때만 */
+    if(fields.projectId!==undefined){ if(fields.projectId&&t.catId==='project')t.projectId=String(fields.projectId); else delete t.projectId; }
+    if(fields.goalId)t.goalId=String(fields.goalId);
     t.updatedAt=Date.now();
   });
 }
@@ -19345,11 +19351,22 @@ function normalizeGeneratedTaskMeta(t, expected){
     t._ruleGen=true;
   }
 }
+/* 반복 규칙의 프로젝트·목표 연결. 예전 규칙(연결 필드 없음)은 반복 '원본' 할일(ri_task_<id>)에서 가져온다. */
+function repeatRuleLinks(rep){
+  if(!rep)return {projectId:'',goalId:''};
+  if(rep.projectId!==undefined||rep.goalId!==undefined)return {projectId:String(rep.projectId||''),goalId:String(rep.goalId||'')};
+  var m=/^ri_task_(.+)$/.exec(String(rep.id||'')), src=null;
+  if(m&&typeof tasks!=='undefined'&&Array.isArray(tasks)){ for(var i=0;i<tasks.length;i++){ if(tasks[i]&&String(tasks[i].id)===m[1]){ src=tasks[i]; break; } } }
+  if(!src)return {projectId:'',goalId:''};
+  return {projectId:(src.catId==='project'&&src.projectId)?String(src.projectId):'',goalId:src.goalId?String(src.goalId):''};
+}
 function buildRepeatExpected(rep, dkey){
   var occ=taskDateKeyLocal(dkey);
   var sourceId=String(rep&&rep.id||'');
   if(!sourceId||!occ)return null;
+  var _links=repeatRuleLinks(rep);
   return {
+    links:_links,
     type:'repeat',
     sourceId:sourceId,
     sourceTaskId:'',
@@ -19371,6 +19388,23 @@ function buildRepeatExpected(rep, dkey){
       prepItems:Array.isArray(rep.prepItems)?rep.prepItems:[]
     }
   };
+}
+/* 생성된 반복 회차에 규칙의 프로젝트·목표 연결을 채운다(비어 있을 때만). 반환: 바뀌었으면 true.
+   이미 다른 연결이 있는 회차(한 회차만 다른 목표로 옮긴 경우 등)는 덮지 않는다 — 시리즈 전체를
+   바꾸는 건 편집창 '모든 항목/이후' 저장(propagateRepeatEdit)이 한다. */
+function applyRepeatLinks(t, links){
+  if(!t||!links||t.catId!=='project')return false; var ch=false;
+  var pid=String(links.projectId||''), gid=String(links.goalId||'');
+  /* 지워진 프로젝트·목표는 되살리지 않는다(프로젝트 목록을 아직 못 읽었으면 다음 정리 때 채운다) */
+  var arr=(typeof projects!=='undefined'&&Array.isArray(projects))?projects:[];
+  var pOk=function(id){ for(var i=0;i<arr.length;i++){ if(arr[i]&&String(arr[i].id)===id)return true; } return false; };
+  if(pid&&!t.projectId&&pOk(pid)){ t.projectId=pid; ch=true; }
+  /* 목표: 이 회차에서 일부러 뺀 경우(_goalDetached)·다른 프로젝트로 옮긴 경우엔 채우지 않는다 */
+  if(gid&&!t.goalId&&!t._goalDetached&&typeof findGoal==='function'){
+    var g=findGoal(gid);
+    if(g&&(!t.projectId||String(g.project.id)===String(t.projectId))){ if(!t.projectId)t.projectId=String(g.project.id); t.goalId=gid; ch=true; }
+  }
+  return ch;
 }
 function buildRuleExpected(rule, occ, sourceTask, sourceTaskId){
   var dkey=taskDateKeyLocal(occ);
@@ -19546,6 +19580,7 @@ function expectedForExistingGenerated(t, expectedMap){
 }
 function createGeneratedTaskFromExpected(exp){
   var base=Object.assign({id:'gen_'+Date.now()+'_'+Math.random().toString(36).slice(2,11),createdAt:Date.now(),updatedAt:Date.now()},exp.task||{});
+  if(exp&&exp.links)applyRepeatLinks(base,exp.links);
   normalizeGeneratedTaskMeta(base,exp);
   return base;
 }
@@ -19617,6 +19652,7 @@ function reconcileGeneratedTasks(opts){
           if(exp.task&&exp.task[k]!=null&&t[k]!==exp.task[k]){t[k]=exp.task[k];changed++;}
         });
       }
+      if(exp.links&&applyRepeatLinks(t,exp.links)){ t.updatedAt=Date.now(); changed++; }
     }
     /* 이 항목만(this-only) 편집: 내용만 바꾸고 날짜는 그대로면 그 occurrence
        슬롯을 계속 차지해야 재생성(중복)되지 않는다. '|manual:' 접미사는 실제로
@@ -23780,6 +23816,8 @@ function _idbMarkSettled(){ if(_idbInitSettled)return; _idbInitSettled=true; try
              그려졌고, IDB가 늦게 열리면 그 세션 내내 '기본값'으로 보였다. 준비되자마자 저장된 테마를 다시 적용. */
           try{ if(Object.prototype.hasOwnProperty.call(_idbCache,'return_theme_studio_state_v1')&&typeof themeStudioApply==='function'&&typeof themeStudioGet==='function'){ themeStudioApply(themeStudioGet()); if(typeof renderThemeSwatches==='function')renderThemeSwatches(); } }catch(_e){}
           _idbMarkSettled();
+          /* 위시도 사진 때문에 IDB로 넘쳤으면 부팅 때 빈 목록으로 그려진 채 남는다 — 열려 있으면 다시 그린다. */
+          try{ if(Object.prototype.hasOwnProperty.call(_idbCache,'hobby_wishlist_v1')&&typeof renderWishlist==='function'){ var _wv=document.getElementById('hobby-wish-view'); if(_wv&&!_wv.hidden)renderWishlist(); } }catch(_e){}
         };
       } catch(e2){ console.warn('[idb] preload failed',e2); _idbMarkSettled(); }
     };
@@ -31283,6 +31321,9 @@ function syncTaskRepeatItem(task){
   item.text=task.text||'반복 할일';
   item.catId=task.catId||'etc';
   item.priority=task.priority||'';
+  /* 프로젝트·목표 연결도 규칙에 — 안 그러면 반복된 날들은 분류만 '프로젝트'이고 연결은 '미지정'이 됐다 */
+  item.projectId=(task.catId==='project'&&task.projectId)?String(task.projectId):'';
+  item.goalId=task.goalId?String(task.goalId):String(item.goalId||''); /* 목표는 편집창에서 안 바꾸므로 비어 있으면 기존 값 유지 */
   /* 스케줄(빈도/요일/기간/월일/음력)은 task._repeat에 그 값이 있을 때만 갱신하고, 없으면
      기존 규칙 값을 보존한다. 생성된 반복 항목의 _repeat는 {kind}만 담고 있어서, 시간만
      바꿔 '모든 항목' 적용해도 요일·기간이 통째로 날아가 → 규칙이 어긋나 → reconcile이
@@ -31964,7 +32005,8 @@ function _applyRepeatScopeEdit(task,fields,scope,kind){
     propagateRepeatEdit(ruleId,occDate,'future',{
       text:fields.text,note:fields.note,priority:fields.priority,
       catId:fields.catId,timeStart:fields.timeStart,timeEnd:fields.timeEnd,
-      travelMin:fields.travelMin
+      travelMin:fields.travelMin,
+      projectId:(fields.catId==='project'&&fields.projectId)?String(fields.projectId):'',goalId:task.goalId||''
     },task.id);
   }else if(scope==='all'){
     /* Update rule + every existing occurrence regardless of date. */
@@ -31973,7 +32015,8 @@ function _applyRepeatScopeEdit(task,fields,scope,kind){
     propagateRepeatEdit(ruleId,null,'all',{
       text:fields.text,note:fields.note,priority:fields.priority,
       catId:fields.catId,timeStart:fields.timeStart,timeEnd:fields.timeEnd,
-      travelMin:fields.travelMin
+      travelMin:fields.travelMin,
+      projectId:(fields.catId==='project'&&fields.projectId)?String(fields.projectId):'',goalId:task.goalId||''
     },task.id);
   }else if(scope==='tt-all'){
     /* Modify the timetable slot definition; reconcile will propagate to all
@@ -38018,7 +38061,7 @@ function goalProgress(goalId){ var ts=goalTasks(goalId); if(!ts.length)return 0;
 function goalAddTask(goalId,taskId){
   var g=findGoal(goalId); if(!g)return false;
   var t=(typeof tasks!=='undefined'?tasks:[]).find(function(x){return String(x.id)===String(taskId);}); if(!t)return false;
-  t.goalId=g.goal.id; t.projectId=g.project.id;
+  t.goalId=g.goal.id; t.projectId=g.project.id; delete t._goalDetached;
   /* 목표에 담기면 개별로 정하지 않은 할일은 목표 기본 우선순위를 따른다. */
   if(g.goal.defaultPriority && !t._prioExplicit) t.priority=g.goal.defaultPriority;
   t.updatedAt=Date.now();
@@ -38027,7 +38070,7 @@ function goalAddTask(goalId,taskId){
 }
 function goalRemoveTask(taskId){
   var t=(typeof tasks!=='undefined'?tasks:[]).find(function(x){return String(x.id)===String(taskId);});
-  if(t&&t.goalId){ delete t.goalId; t.updatedAt=Date.now(); if(typeof saveTaskData==='function')saveTaskData(); return true; }
+  if(t&&t.goalId){ delete t.goalId; if(t._repeatId||t.repeatRuleId)t._goalDetached=1; /* 반복 회차: 다음 정리 때 규칙 목표로 다시 채우지 않게 */ t.updatedAt=Date.now(); if(typeof saveTaskData==='function')saveTaskData(); return true; }
   return false;
 }
 /* 목표에 바로 새 할일 추가 — 편집 창을 목표·프로젝트로 미리 채워 연다. 기본
@@ -59459,8 +59502,66 @@ var _wishView='board';     /* 'board' | 'compare' */
 var _wishPicks=[];         /* 비교로 고른 item id 목록 */
 function wishEsc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function wishStatusMeta(key){for(var i=0;i<WISH_STATUS.length;i++)if(WISH_STATUS[i].key===key)return WISH_STATUS[i];return WISH_STATUS[0];}
-function wishLoad(){try{wishlist=JSON.parse(localStorage.getItem(WISH_KEY)||'[]')||[];}catch(e){wishlist=[];}if(!Array.isArray(wishlist))wishlist=[];return wishlist;}
+function wishLoad(){try{wishlist=JSON.parse(localStorage.getItem(WISH_KEY)||'[]')||[];}catch(e){wishlist=[];}if(!Array.isArray(wishlist))wishlist=[];if(!wishlist.length&&Array.isArray(_wishCloudMem)&&_wishCloudMem.length)wishlist=_wishCloudMem;return wishlist;}
 function wishSave(){try{return setReturnStorageItem(WISH_KEY,JSON.stringify(wishlist));}catch(e){try{localStorage.setItem(WISH_KEY,JSON.stringify(wishlist));}catch(_e){}return false;}}
+/* ── 위시 클라우드에서 다시 불러오기 ──
+   위시(hobby_wishlist_v1)는 사진 미리보기까지 담겨 커서, 저장공간이 작은 기기(패드)에선 동기화로 받은
+   값을 이 기기에 쓰지 못해 '비어 있음'으로 남을 수 있다. 비어 있으면 클라우드 문서(나뉜 조각 포함)를
+   직접 읽어 항목 단위로 합치고(id 기준, updatedAt 최신 우선 · 지운 표시 deletedAt 유지),
+   넘침(IndexedDB)까지 처리하는 setReturnStorageItem(wishSave)으로 저장한다. 결과는 빈 화면에 그대로
+   보여 줘 원인을 알 수 있게 한다. */
+var _wishCloudTried=false, _wishCloudMsg='', _wishCloudBusy=false, _wishCloudMem=null;
+function wishCloudAvailable(){ return typeof fbDb!=='undefined'&&!!fbDb&&typeof fbUser!=='undefined'&&!!fbUser; }
+function wishCloudEmptyHtml(){
+  if(!wishCloudAvailable())return '';
+  return '<div class="wish-cloud"><button type="button" class="btn btn-ghost wish-cloud-btn" data-wishcloud'+(_wishCloudBusy?' disabled':'')+'>'+(_wishCloudBusy?'클라우드 확인 중…':'클라우드에서 다시 불러오기')+'</button>'
+    +(_wishCloudMsg?'<div class="wish-cloud-msg">'+wishEsc(_wishCloudMsg)+'</div>':'')+'</div>';
+}
+/* 클라우드 원문(JSON 문자열)과 로컬 배열을 합친다 — 순수 함수(테스트용) */
+function wishMergeCloud(localArr, cloudArr){
+  var out=[], byId={}, added=0, updated=0;
+  (Array.isArray(localArr)?localArr:[]).forEach(function(w){ if(w&&w.id!=null){ byId[String(w.id)]=out.length; out.push(w); } });
+  (Array.isArray(cloudArr)?cloudArr:[]).forEach(function(c){
+    if(!c||c.id==null)return; var k=String(c.id);
+    if(!(k in byId)){ byId[k]=out.length; out.push(c); if(!c.deletedAt)added++; return; }
+    var l=out[byId[k]], lt=Number(l.updatedAt||l.createdAt||0), ct=Number(c.updatedAt||c.createdAt||0);
+    if(ct>lt){ out[byId[k]]=c; updated++; }
+  });
+  return {list:out, added:added, updated:updated};
+}
+function wishCloudRecover(manual){
+  if(_wishCloudBusy||!wishCloudAvailable())return Promise.resolve(null);
+  _wishCloudBusy=true; _wishCloudMsg=''; if(manual)renderWishlist();
+  function done(msg,ok){
+    _wishCloudBusy=false; _wishCloudMsg=msg||'';
+    try{ if(window.__SYNC_DEBUG)window.__SYNC_DEBUG.log('wish','cloud recover',{msg:msg,ok:!!ok,local:(wishlist||[]).length}); }catch(_e){}
+    var v=document.getElementById('hobby-wish-view'); if(v&&!v.hidden)renderWishlist();
+    if((manual||ok)&&typeof showToast==='function')showToast(msg);
+    return ok;
+  }
+  var col;
+  try{ col=fbDb.collection('users').doc(fbUser.uid).collection('data'); }catch(e){ return Promise.resolve(done('클라우드에 연결하지 못했어요',false)); }
+  return col.where('key','==',WISH_KEY).get().then(function(qs){
+    var whole=null, parts=[];
+    qs.forEach(function(d){ var x=d.data()||{}; if(x.part!=null)parts[Number(x.part)]=x.value||''; else if(x.value!=null)whole=x.value; });
+    var raw=parts.length?parts.join(''):whole;
+    if(!raw)return done('클라우드에도 위시가 없어요 — 다른 기기에서 아직 올라가지 않았을 수 있어요',false);
+    var cloud; try{ cloud=JSON.parse(raw); }catch(e){ return done('클라우드 위시 데이터를 읽지 못했어요(형식 오류)',false); }
+    var nCloud=(Array.isArray(cloud)?cloud:[]).filter(function(w){ return w&&!w.deletedAt; }).length;
+    if(!nCloud)return done('클라우드 위시도 비어 있어요',false);
+    wishLoad();
+    var m=wishMergeCloud(wishlist,cloud);
+    if(!m.added&&!m.updated)return done('클라우드와 이 기기 위시가 같아요('+nCloud+'개)',false);
+    wishlist=m.list;
+    var saved=wishSave();
+    /* 저장이 안 돼도(저장공간 부족) 이번 화면에는 보이게 메모리에 둔다 */
+    _wishCloudMem=saved?null:m.list;
+    var nLocal=wishActive().length;
+    return done(saved?('클라우드에서 위시 '+m.added+'개를 불러왔어요'):('위시 '+nLocal+'개를 불러왔지만 이 기기 저장공간이 부족해 저장하지 못했어요'),true);
+  }).catch(function(e){
+    return done('클라우드에서 불러오지 못했어요'+(e&&e.code?' ('+e.code+')':''),false);
+  });
+}
 function wishActive(){return (wishlist||[]).filter(function(w){return w&&!w.deletedAt;});}
 function wishById(id){return (wishlist||[]).find(function(w){return w&&String(w.id)===String(id);});}
 function wishFmtPrice(price,cur){
@@ -59650,8 +59751,12 @@ function renderWishBoard(){
   var items=wishActive();
   if(_wishFilter)items=items.filter(function(w){return (w.category||'기타').trim()===_wishFilter;});
   if(!items.length){
-    board.innerHTML='<div class="wish-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/></svg><div class="wish-empty-title">'+(_wishFilter?'이 분야엔 아직 없어요':'위시리스트가 비어 있어요')+'</div><div>＋ 위시 추가로 갖고 싶은 걸 담아보세요.</div></div>';
-    renderWishComparebar();return;
+    board.innerHTML='<div class="wish-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/></svg><div class="wish-empty-title">'+(_wishFilter?'이 분야엔 아직 없어요':'위시리스트가 비어 있어요')+'</div><div>＋ 위시 추가로 갖고 싶은 걸 담아보세요.</div>'+(_wishFilter?'':wishCloudEmptyHtml())+'</div>';
+    renderWishComparebar();
+    /* 다른 기기엔 있는데 이 기기만 비어 있으면(동기화 적용 실패 등) 클라우드에서 직접 한 번 불러온다 */
+    if(!_wishFilter&&!_wishCloudTried&&wishCloudAvailable()){ _wishCloudTried=true; wishCloudRecover(false); }
+    var rb=board.querySelector('[data-wishcloud]'); if(rb)rb.addEventListener('click',function(){ wishCloudRecover(true); });
+    return;
   }
   /* 카테고리별 그룹(필터 없을 때). 필터 있으면 한 덩어리. */
   var html='', n=wishColCount(board); _wishCols=n; _wishBoardOrder=[];
