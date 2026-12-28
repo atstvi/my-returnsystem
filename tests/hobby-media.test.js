@@ -18,7 +18,7 @@ t.ok('항목 창이 열려 있으면 사진 붙여넣기를 먼저 가로챔(인
 t.ok('사진은 압축 후 MediaStore 참조로', /MediaStore\.put\(dataUrl,\{role:'hobby',type:file\.type\}\)/.test(html));
 t.ok('저장: 사진·링크 반영(링크 칸에 적어만 둔 것도)', /hobAddLinkFromInput\(true\);/.test(html) && /_applyMedia\(it\);/.test(html) && /_applyMedia\(newIt\);/.test(html));
 t.ok('반복 회차도 같은 사진·링크', /_ri\.imgs=baseIt\.imgs\.slice\(\);/.test(html) && /_ri\.links=baseIt\.links\.map/.test(html));
-t.ok('달력 칸: 사진 썸네일 + 🔗 바로가기', /var _md=hobMediaBadges\(dayItems,\{cls:'in-cell'\}\);/.test(html) && /hobOpenLink\(link\.url\)/.test(html));
-t.ok('풀뷰 칩·상세·카테고리 카드에도 표시', /hob-chip-img/.test(html) && /class="hob-item-media"|mrow\.className='hob-item-media'/.test(html) && /cat-next-thumb/.test(html));
+t.ok('달력 칸: 사진(크게, hobDayPhoto) + 🔗 바로가기', /var _md=hobMediaBadges\(dayItems,\{cls:'in-cell',noImg:true\}\);/.test(html) && /hobDayPhoto\(dayItems,d\)/.test(html) && /hobOpenLink\(link\.url\)/.test(html));
+t.ok('풀뷰 칸·상세·카테고리 카드에도 표시', /hob-cell-img/.test(html) && /class="hob-item-media"|mrow\.className='hob-item-media'/.test(html) && /cat-next-thumb/.test(html));
 t.ok('링크는 새 창(noopener)', /window\.open\(u,'_blank','noopener'\)/.test(html));
 t.done();
