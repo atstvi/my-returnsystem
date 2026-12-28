@@ -23997,7 +23997,7 @@ var RETURN_DATA_MAP = {
   mediaFbStorage:   {owner:'localStorage (return_media_fb_v1) + Firebase Storage', keys:['return_media_fb_v1'], read:'returnFbMediaGet', write:'returnFbMediaPut/returnStorageUpload', sync:'firebase-blob (url map only; BYTES live in Storage users/<uid>/media)', media:'download URLs only — originals in Storage', ids:'media id', versioned:'at', notes:'Stage 5b: carries LARGE images cross-device (over manifest cap). Best-effort upload; falls back to IDB/manifest. returnStorageBackfill migrates old local media.'},
   overflow:         {owner:'IndexedDB (return_overflow_v1)', keys:[], read:'_idbCache', write:'_idbSet', sync:'via firebase-blob from cache', media:'whatever overflowed', ids:'n/a', versioned:false, notes:'quota escape hatch'},
   notionConfig:     {owner:'localStorage', keys:['diary_notion_cfg'], read:'getNotionCfg', write:'saveNotionConfig', sync:'sanitized settings doc', media:false, ids:'n/a', versioned:false, notes:'token kept local'},
-  googleConfig:     {owner:'localStorage', keys:['gcal_cfg_v1'], read:'gcalLoadConfig', write:'gcalSaveConfig', sync:'PARTIAL: eventMeta only (eventIds NOT synced)', media:false, ids:'n/a', versioned:false, notes:'R6 → duplicate calendar events cross-device'},
+  googleConfig:     {owner:'localStorage', keys:['gcal_cfg_v1'], read:'gcalLoadConfig', write:'gcalSaveConfig', sync:'PARTIAL: settings/main — ids, eventMeta, focusImport (secret/tokens/eventIds NOT synced)', media:false, ids:'n/a', versioned:false, notes:'R6 → duplicate calendar events cross-device'},
   firebaseConfig:   {owner:'localStorage', keys:['fb_config','return_fb_client_id'], read:'fbConfig', write:'saveFbConfig', sync:'settings doc', media:false, ids:'deviceId',  versioned:false, notes:''}
 };
 function returnDataMap(filter){
@@ -44792,7 +44792,17 @@ function fbSanitizeNotionCfg(cfg){
 }
 function fbSanitizeGcalCfg(cfg){
   cfg=cfg||{};
-  return {clientId:cfg.clientId||'',calendarId:cfg.calendarId||'primary',taskCalendarId:cfg.taskCalendarId||'',autoSync:!!cfg.autoSync,reminderMin:cfg.reminderMin||0,eventMeta:cfg.eventMeta||{}};
+  var out={clientId:cfg.clientId||'',calendarId:cfg.calendarId||'primary',taskCalendarId:cfg.taskCalendarId||'',autoSync:!!cfg.autoSync,reminderMin:cfg.reminderMin||0,eventMeta:cfg.eventMeta||{}};
+  /* 집중 기록 가져오기 설정(공부 앱 캘린더 ID 등)도 계정 설정으로 — 빠져 있으면 클라우드 설정이
+     내려올 때마다 이 기기 값이 지워졌다(보고: '캘린더 ID가 저장 안 되고 자꾸 사라짐').
+     가져온 기록 id는 이벤트 id 기반(gcalimp_<id>)이라 여러 기기에서 가져와도 중복되지 않는다. */
+  var fi=cfg.focusImport;
+  if(fi&&typeof fi==='object'&&fi.calendarId){
+    out.focusImport={calendarId:String(fi.calendarId),label:fi.label||'공부앱',keyword:fi.keyword||'',enabled:!!fi.enabled,days:Number(fi.days)||30};
+    if(fi.color)out.focusImport.color=fi.color;
+    if(fi.minMinutes!=null)out.focusImport.minMinutes=fi.minMinutes;
+  }
+  return out;
 }
 /* Merge an incoming (cloud, sanitized) gcal cfg over the local one, PRESERVING
    the device-local fields that fbSanitizeGcalCfg strips before upload — client
@@ -44807,6 +44817,9 @@ function gcalMergeCloudCfg(cloudCfg, localCfg){
   ['clientSecret','_savedToken','_savedTokenExp','_savedRefreshToken','eventIds','deletedEvents'].forEach(function(f){
     if(gIn[f]==null && gLocal[f]!=null) gIn[f]=gLocal[f];
   });
+  /* 집중 기록 가져오기: 클라우드에 캘린더 ID가 없으면(예전 기기가 올린 설정 등) 이 기기 값을 지킨다 */
+  var fiIn=gIn.focusImport, fiLocal=gLocal.focusImport;
+  if(fiLocal&&typeof fiLocal==='object'&&fiLocal.calendarId&&!(fiIn&&typeof fiIn==='object'&&fiIn.calendarId)) gIn.focusImport=Object.assign({},fiLocal);
   return gIn;
 }
 /* Merge an incoming (cloud) habit-Notion cfg over the local one. Cloud wins per
@@ -50042,6 +50055,13 @@ function gcalSaveConfig(silent){
   gcalLoadConfig(); if(!silent)showToast(gcalOk?'Google Calendar 설정 저장됨':'저장 실패 — 저장공간을 확인해주세요');
 }
 saveGcalKey=gcalSaveConfig;
+/* 집중 기록 가져오기 칸은 따로 저장 버튼이 없어, ID만 넣고 나가면 저장되지 않았다 — 바꾸는 즉시 저장. */
+(function(){
+  ['gcal-focus-cal','gcal-focus-label','gcal-focus-keyword','gcal-focus-auto','gcal-focus-days'].forEach(function(id){
+    var el=document.getElementById(id); if(!el||el.dataset.autosave)return; el.dataset.autosave='1';
+    el.addEventListener('change',function(){ try{ gcalSaveConfig(true); if(typeof showToast==='function')showToast('집중 기록 가져오기 설정 저장됨'); }catch(e){ console.warn('[gcal] focus cfg save',e); } });
+  });
+})();
 function gcalClearConfig(){localStorage.removeItem('gcal_cfg_v1');_gcalCfg={};_gcalToken=null;_gcalTokenExp=0;gcalLoadConfig();showToast('Google Calendar 연동을 해제했어요');}
 /* Copy a Google OAuth setup hint value (JS origin / redirect URI) to clipboard. */
 function gcalCopyHint(id){
