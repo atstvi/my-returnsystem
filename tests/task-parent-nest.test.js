@@ -121,8 +121,11 @@ const r = runner('task parent/child nesting — taskSetParent');
       그 날짜에 단독으로 안 뜬다). 세 뷰 모두 동일한 제외 규칙을 쓰는지 회귀 확인. */
 {
   // renderHomeTasks: today 목록을 nested/goal 제외로 필터
-  r.ok('홈 오늘할일: nested/goal 제외 필터',
-    /var today = homeTodayTasks\(\)\.filter\(function\(t\)\{[\s\S]*?taskIsNested\(t\)\) return false;[\s\S]*?t\.goalId && typeof findGoal[\s\S]*?findGoal\(t\.goalId\)\) return false;/.test(html));
+  /* 목표 소속 할일은 홈 목록·아이젠하워엔 보인다(목표 대표가 없어 빼면 사라졌다) — 하위만 제외 */
+  r.ok('홈 오늘할일: nested만 제외(목표 할일은 목표 이름과 함께 보임)',
+    /var today = homeTodayTasks\(\)\.filter\(function\(t\)\{\s*if \(typeof taskIsNested === 'function' && taskIsNested\(t\)\) return false;[\s\S]{0,260}?return true;/.test(html)
+    && !/var today = homeTodayTasks\(\)\.filter\(function\(t\)\{[\s\S]{0,400}?findGoal\(t\.goalId\)\) return false;/.test(html)
+    && /eg\.className='home-goal-tag eisen-goal'/.test(html));
   // 목록 뷰(filteredTaskList)는 이미 nested 제외
   r.ok('목록 뷰: nested 제외 유지', /if\(taskIsNested\(t\)\)return false;/.test(html));
   // 홈 타임블록도 nested+goal 제외 유지

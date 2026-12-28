@@ -2238,6 +2238,8 @@ button.htb-vprep:hover { box-shadow:var(--shadow-1); filter:brightness(.98); }
 .eisen-check.done{background:var(--accent);border-color:var(--accent)}
 .eisen-check.done::after{content:"";width:8px;height:4.5px;border-left:2px solid var(--n-0);border-bottom:2px solid var(--n-0);transform:rotate(-45deg);margin-top:-2px}
 .eisen-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-goal-tag{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-mini);color:var(--fg-3)}
+.task-meta .home-goal-tag{max-width:100%}
 /* 처리 필요 rows → divided list (mockup .ibx) */
 .home-inbox-card .inbox-item{border-bottom:.5px solid var(--border-subtle);border-radius:0;padding:var(--sp-4) var(--sp-2)}
 .home-inbox-card .inbox-item:last-child{border-bottom:none}
@@ -6044,8 +6046,18 @@ html.pjb-fs-lock{overflow:hidden}
 .hob-media-link:hover,.hob-media-photo:hover{transform:scale(1.08)}
 .hob-day.selected .hob-media-link{background:rgba(255,255,255,.85)}
 .hob-event-chip{display:flex;align-items:center;gap:3px}
-.hob-chip-photo{flex:none;display:inline-flex;cursor:zoom-in}
-.hob-chip-img{width:16px;height:16px;border-radius:4px;object-fit:cover;display:block}
+/* 달력 칸 사진 — 다꾸 느낌(폴라로이드 테두리 + 마스킹테이프 + 살짝 기울임), 칸 너비에 맞춘 정사각형 */
+.hob-cell-photo{position:relative;display:block;flex-shrink:0;width:calc(100% - 4px);max-width:132px;margin:var(--sp-2) auto 2px;padding:3px 3px 7px;border:none;border-radius:2px;background:var(--bg-card);box-shadow:var(--elev-1);cursor:zoom-in;transition:transform var(--t-snap)}
+.hob-cell-photo::before{content:'';position:absolute;z-index:1;top:-5px;left:50%;width:42%;height:9px;border-radius:1px;background:color-mix(in srgb,var(--accent) 32%,transparent);transform:translateX(-50%) rotate(-4deg)}
+.hob-cell-photo.tilt-0{transform:rotate(-2deg)}
+.hob-cell-photo.tilt-1{transform:rotate(1.6deg)}
+.hob-cell-photo.tilt-2{transform:rotate(-.8deg)}
+.hob-cell-photo.tilt-1::before{transform:translateX(-50%) rotate(3deg)}
+@media (hover:hover){ .hob-cell-photo:hover{transform:rotate(0) scale(1.04)} }
+.hob-cell-img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:1px;background:var(--bg-raised)}
+.hob-cell-more{position:absolute;right:6px;bottom:10px;padding:0 5px;border-radius:var(--r-full);font-size:var(--text-mini);font-weight:var(--fw-bold);line-height:1.5;color:var(--bg-card);background:color-mix(in srgb,var(--fg) 60%,transparent)}
+.hob-days:not(.full-view) .hob-cell-photo{margin-top:var(--sp-1);padding:2px 2px 5px}
+.hob-days:not(.full-view) .hob-cell-photo::before{top:-4px;height:7px}
 .hob-chip-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hob-chip-link{flex:none;border:none;background:none;padding:0 1px;font-size:var(--text-micro);cursor:pointer;line-height:1}
 .hob-item-media{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px}
@@ -15763,6 +15775,11 @@ function homeTaskUrgent(t){
   return t.priority === 'high' || s === 'overdue' || s === 'today' || s === 'imminent';
 }
 function homeTaskImportant(t){ return t.priority === 'high' || t.priority === 'mid' || !!t.deadlineDate || !!t.deadlineId; }
+/* 목표 소속 할일의 목표 이름(홈 목록·아이젠하워 표시용) — 없거나 지워진 목표면 '' */
+function homeTaskGoalName(t){
+  if (!t || !t.goalId || typeof findGoal !== 'function') return '';
+  var g = findGoal(t.goalId); return g && g.goal ? String(g.goal.title || '목표') : '';
+}
 function homeTaskLabel(t){
   var cat = typeof getCat === 'function' ? getCat(t.catId) : {emoji:'',label:''};
   return (cat.emoji ? cat.emoji + ' ' : '') + t.text;
@@ -17308,7 +17325,8 @@ function renderHomeTasks(){
      특히 부모와 날짜가 다른 하위 할일이 그 날짜에 단독으로 떠 보이던 문제를 없앤다. */
   var today = homeTodayTasks().filter(function(t){
     if (typeof taskIsNested === 'function' && taskIsNested(t)) return false;
-    if (t.goalId && typeof findGoal === 'function' && findGoal(t.goalId)) return false;
+    /* 목표 소속 할일은 뺐었는데, 계획창·타임블록과 달리 홈 목록·아이젠하워엔 '목표 대표'가 없어
+       통째로 사라졌다(보고: 프로젝트 할일이 아이젠하워에 안 보임) → 보이게 하고 목표 이름을 작게 붙인다. */
     return true;
   });
   var done = today.filter(function(t){return t.done;}).length;
@@ -17339,6 +17357,7 @@ function renderHomeTasks(){
       var dl = document.createElement('span'); dl.className = 'dl-badge dl-' + (dlState(t.deadlineDate) || 'safe'); dl.textContent = dlText(t.deadlineDate); meta.appendChild(dl);
     }
     if (t._repeat || t._repeatId || t._ruleGen || t.sourceType==='activeRule') { var rep=document.createElement('span'); rep.className='badge-rep'; rep.textContent=(t._ruleGen||t.sourceType==='activeRule')?'규칙':'↻ 반복'; meta.appendChild(rep); }
+    var _gn=homeTaskGoalName(t); if (_gn) { var gtag=document.createElement('span'); gtag.className='home-goal-tag'; gtag.textContent='🎯 '+_gn; meta.appendChild(gtag); }
     body.appendChild(title); body.appendChild(meta);
     row.appendChild(ck); row.appendChild(body);
     row.addEventListener('click', function(){ if (typeof tasksOpenModal === 'function') tasksOpenModal(t); else openModal(t.text); });
@@ -17426,6 +17445,7 @@ function renderHomeTasks(){
       });
       var lbl = document.createElement('span'); lbl.className = 'eisen-label'; lbl.textContent = homeTaskLabel(t);
       it.appendChild(ck); it.appendChild(lbl);
+      var _egn=homeTaskGoalName(t); if (_egn) { var eg=document.createElement('span'); eg.className='home-goal-tag eisen-goal'; eg.textContent='🎯 '+_egn; eg.title='목표: '+_egn; it.appendChild(eg); }
       it.addEventListener('click', function(){ if (typeof tasksOpenModal === 'function') tasksOpenModal(t); else openModal(t.text); });
       itemsEl.appendChild(it);
     });
@@ -33167,6 +33187,7 @@ function hobMediaBadges(list, opts){
   opts=opts||{};
   var img=null, link=null;
   (list||[]).forEach(function(it){ if(!img){ var a=hobItemImgs(it); if(a.length)img={ref:a[0],imgs:a}; } if(!link){ var l=hobItemLinks(it); if(l.length)link=l[0]; } });
+  if(opts.noImg)img=null;
   if(!img&&!link)return null;
   var wrap=document.createElement('span'); wrap.className='hob-media'+(opts.cls?' '+opts.cls:'');
   if(img){ var b=document.createElement('button'); b.type='button'; b.className='hob-media-photo'; b.title='사진 보기'; b.innerHTML=hobImgTag(img.ref,'hob-media-img');
@@ -33175,6 +33196,19 @@ function hobMediaBadges(list, opts){
     a2.addEventListener('click',function(e){ e.stopPropagation(); hobOpenLink(link.url); }); wrap.appendChild(a2); }
   hobResolveMedia(wrap);
   return wrap;
+}
+/* 달력 칸 사진 — 작은 썸네일 대신 글자(항목) 밑에 크게, 다꾸처럼(폴라로이드 테두리·마스킹테이프·살짝 기울임).
+   그날 사진이 여러 장이면 첫 장 + '+N', 누르면 그날 사진 전부를 보기 창으로. */
+function hobDayPhoto(list, seed){
+  var all=[]; (list||[]).forEach(function(it){ all=all.concat(hobItemImgs(it)); });
+  if(!all.length)return null;
+  var b=document.createElement('button'); b.type='button';
+  b.className='hob-cell-photo tilt-'+(Math.abs(Number(seed)||0)%3);
+  b.title='사진 보기'+(all.length>1?' ('+all.length+'장)':''); b.setAttribute('aria-label',b.title);
+  b.innerHTML=hobImgTag(all[0],'hob-cell-img')+(all.length>1?'<span class="hob-cell-more">+'+(all.length-1)+'</span>':'');
+  b.addEventListener('click',function(e){ e.stopPropagation(); hobOpenPhotos(all,0); });
+  hobResolveMedia(b);
+  return b;
 }
 function hobRenderCal() {
   var year=hobMonth.getFullYear(), month=hobMonth.getMonth();
@@ -33234,7 +33268,8 @@ function hobRenderCal() {
         dotBar.appendChild(dot);
       });
       cell.appendChild(dotBar);
-      var _md=hobMediaBadges(dayItems,{cls:'in-cell'}); if(_md)cell.appendChild(_md); /* 사진·링크 바로 보기 */
+      var _md=hobMediaBadges(dayItems,{cls:'in-cell',noImg:true}); if(_md)cell.appendChild(_md); /* 링크 바로 열기 */
+      var _ph=hobDayPhoto(dayItems,d); if(_ph)cell.appendChild(_ph); /* 사진은 크게(다꾸) */
     }
     if(dayItems.length && hobFullView){
       var evList=document.createElement('div');
@@ -33243,8 +33278,7 @@ function hobRenderCal() {
         var chip=document.createElement('div');
         chip.className='hob-event-chip';
         chip.style.borderLeft='3px solid '+hobGetCat(it.catId).color;
-        var _ci=hobItemImgs(it), _cl=hobItemLinks(it);
-        if(_ci.length){ var _th=document.createElement('span'); _th.className='hob-chip-photo'; _th.innerHTML=hobImgTag(_ci[0],'hob-chip-img'); _th.title='사진 보기'; _th.addEventListener('click',function(e){ e.stopPropagation(); hobOpenPhotos(hobItemImgs(it),0); }); chip.appendChild(_th); hobResolveMedia(_th); }
+        var _cl=hobItemLinks(it); /* 사진은 칩 옆 작은 썸네일 대신 항목들 밑에 크게(hobDayPhoto) */
         var _tx=document.createElement('span'); _tx.className='hob-chip-t'; _tx.textContent=(it.done?'✓ ':'')+it.text; chip.appendChild(_tx);
         if(_cl.length){ var _lk=document.createElement('button'); _lk.type='button'; _lk.className='hob-chip-link'; _lk.textContent='🔗'; _lk.title=(_cl[0].title||hobLinkHost(_cl[0].url))+' 열기'; _lk.addEventListener('click',function(e){ e.stopPropagation(); hobOpenLink(_cl[0].url); }); chip.appendChild(_lk); }
         /* Drag a chip straight on the calendar to another day; click to edit. */
@@ -33261,6 +33295,7 @@ function hobRenderCal() {
         evList.appendChild(more);
       }
       cell.appendChild(evList);
+      var _fph=hobDayPhoto(dayItems,d); if(_fph)cell.appendChild(_fph);
     }
 
     /* Drag-drop from items list to calendar */
