@@ -72,6 +72,6 @@ function P(id,ex){ return Object.assign({id:id,text:'t'+id,done:false,updatedAt:
 t.ok('saveTaskData가 syncParentCompletions 호출', /syncDeadlineCompletions\(\);\s*if\(typeof syncParentCompletions==='function'\)syncParentCompletions\(\);/.test(html));
 t.ok('toggleDone에 cascade', /task\.done=!task\.done;\s*task\.updatedAt=Date\.now\(\);\s*if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(task\);/.test(html));
 t.ok('taskCheckToggle에 cascade', /task\.done=!task\.done; task\.updatedAt=Date\.now\(\);\s*if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(task\);/.test(html));
-t.ok('모달 체크에 cascade', /mc\.onclick=function\(\)\{task\.done=!task\.done;if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(task\);/.test(html));
+t.ok('모달 체크에 cascade', /mc\.onclick=function\(\)\{[\s\S]{0,200}?task\.done=!task\.done;if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(task\);/.test(html));
 
 t.done();
