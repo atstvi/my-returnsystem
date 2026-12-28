@@ -13,8 +13,11 @@ const html = readIndex();
 const t = runner('계획 취소: 모달 닫기 스냅샷 되돌림 방지');
 
 // ── 소스 배선: 계획 취소 버튼이 닫기 전에 스냅샷을 비운다 ──
-t.ok('계획 취소 버튼: setTaskCanceled 후 스냅샷 null 후 닫기',
-  /_cxlBtn\.onclick=function\(\)\{ setTaskCanceled\(task, !task\.canceled\); taskModalSnapshot=null; tasksCloseModal\(\); \};/.test(html));
+/* 편집창 상태 버튼(완료·못함·계획 취소)은 창을 닫지 않고, 스냅샷의 상태 필드만 맞춘다 —
+   닫기(취소)가 스냅샷으로 되돌려도 상태는 남고, 다른 칸의 미저장 편집만 버려진다. */
+t.ok('상태 버튼: taskSetStatus 후 스냅샷 상태 필드 동기화',
+  /function taskModalSetStatus\(task, st\)\{\s*taskSetStatus\(task, st\);[\s\S]{0,200}?\['done','canceled','missed','canceledAt'\]\.forEach\(function\(k\)\{ if\(k in live\)taskModalSnapshot\[k\]=live\[k\]; else delete taskModalSnapshot\[k\]; \}\);/.test(html)
+  && /_stSeg\.onclick=function\(e\)\{ var b=e\.target\.closest&&e\.target\.closest\('\[data-st\]'\); if\(!b\)return; taskModalSetStatus\(task,b\.getAttribute\('data-st'\)\); \};/.test(html));
 t.ok('삭제 버튼도 커밋 동작이라 스냅샷 비움(패턴 회귀 확인)', /taskModalSnapshot=null;\s*if\(typeof noteGeneratedTaskDeleted/.test(html));
 
 // ── 런타임: tasksCloseModal이 스냅샷이 있으면 되돌리고, 없으면 커밋을 유지 ──
@@ -50,5 +53,15 @@ ctx.taskModalSnapshot = null; // ← 수정: 커밋된 취소이므로 스냅샷
 vm.runInContext(block, ctx);
 ctx.tasksCloseModal();
 t.ok('스냅샷 비우면 → 취소 유지(수정)', ctx.tasks[0].canceled === true && ctx.tasks[0].done === true);
+
+// (편집창 상태 버튼) 스냅샷의 상태 필드만 맞추면 → 상태는 유지, 다른 미저장 편집은 되돌려짐
+ctx = mkCtx();
+ctx.taskModalSnapshot = JSON.parse(JSON.stringify(ctx.tasks[0]));
+ctx.tasks[0].text = '미저장 편집';
+ctx.tasks[0].canceled = true; ctx.tasks[0].done = true; ctx.tasks[0].missed = true;
+['done','canceled','missed'].forEach(k => { ctx.taskModalSnapshot[k] = ctx.tasks[0][k]; });
+vm.runInContext(block, ctx);
+ctx.tasksCloseModal();
+t.ok('상태 동기화 → 못함 유지 + 미저장 글은 되돌림', ctx.tasks[0].missed === true && ctx.tasks[0].canceled === true && ctx.tasks[0].text === 'A');
 
 t.done();

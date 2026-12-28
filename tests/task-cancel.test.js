@@ -50,8 +50,8 @@ t.ok('불변식 유지(취소면 done)', !(ct2.canceled === true && ct2.done ===
 
 // ── 소스 배선 ──
 // 모달 버튼
-t.ok('모달에 계획 취소 버튼', /id="modal-cancelplan-btn"/.test(html));
-t.ok('모달 버튼이 상태에 따라 라벨/동작 토글(+스냅샷 비움)', /_cxlBtn\.onclick=function\(\)\{ setTaskCanceled\(task, !task\.canceled\); taskModalSnapshot=null; tasksCloseModal\(\); \}/.test(html));
+t.ok('모달에 상태 버튼(완료·못함·계획 취소)', /id="modal-status-seg"/.test(html) && /data-st="done"/.test(html) && /data-st="missed"/.test(html) && /data-st="canceled"[^>]*>[\s\S]{0,200}?<span>계획 취소<\/span>/.test(html));
+t.ok('모달 상태 버튼: 지금 상태 강조 + 새 할일엔 숨김', /b\.classList\.toggle\('on',on\); b\.setAttribute\('aria-pressed',on\?'true':'false'\);/.test(html) && /_stSeg0\.hidden=true; _stSeg0\.onclick=null;/.test(html));
 // 행 렌더: canceled 클래스 + 배지 + 체크 복원
 t.ok('행에 canceled 클래스', /\(task\.canceled\?' canceled':''\)/.test(html));
 t.ok('취소 행은 done 클래스 대신 canceled(_shownDone이 canceled 제외)', /var _shownDone=\(!!task\.done\|\|_dayQuotaDone\)&&!task\.canceled;/.test(html) && /el\.className='task-item pri-'\+\(task\.priority\|\|'none'\)\+\(_shownDone\?' done':''\)\+\(task\.canceled\?' canceled':''\)/.test(html));

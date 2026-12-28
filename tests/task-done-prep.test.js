@@ -44,7 +44,7 @@ const st = (x) => x.prepItems.map((p) => (p.done ? 1 : 0)).join('');
 }
 
 /* 다른 완료 경로도 같은 cascade를 지남 */
-t.ok('모달 체크: cascade 후 준비물 요약 갱신', /mc\.onclick=function\(\)\{task\.done=!task\.done;if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(task\);[^}]*setTaskPrepSummary\(task\.prepItems\|\|\[\]\);\};/.test(html));
+t.ok('모달 체크: cascade 후 준비물 요약 갱신', /mc\.onclick=function\(\)\{[\s\S]{0,200}?task\.done=!task\.done;if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(task\);taskModalStatusPaint\(task\);if\(typeof setTaskPrepSummary==='function'\)setTaskPrepSummary\(task\.prepItems\|\|\[\]\);\};/.test(html));
 t.ok('여러 개 선택 완료/취소도 cascade + updatedAt', /function bulkDone\(\)\{[^\n]*t\.updatedAt=Date\.now\(\);if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(t\);/.test(html)
   && /function bulkUndone\(\)\{[^\n]*taskCascadeDoneToChildren\(t\)/.test(html));
 t.ok('알림에서 완료도 cascade', /function notifItemDone[\s\S]{0,400}t\.done=true; t\.updatedAt=Date\.now\(\); if\(typeof taskCascadeDoneToChildren==='function'\)taskCascadeDoneToChildren\(t\);/.test(html));

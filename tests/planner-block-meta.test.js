@@ -8,7 +8,7 @@ const html = readIndex();
 const t = runner('계획창 블록 완료·이동·준비물');
 
 // 완료 체크
-t.ok('블록에 완료 체크 버튼', /var ck=document\.createElement\('button'\);[\s\S]*?ck\.className='plan-block-check plan-block-ctl'\+\(done&&!canceled\?' done':''\)\+\(canceled\?' canceled':''\)/.test(html));
+t.ok('블록에 완료 체크 버튼', /var ck=document\.createElement\('button'\);[\s\S]*?ck\.className='plan-block-check plan-block-ctl'\+taskCkCls\(t,done\)/.test(html));
 t.ok('체크 탭 → 그날 몫 토글(taskDayToggle, 없으면 taskCheckToggle) 후 재렌더', /ck\.addEventListener\('click',function\(e\)\{ e\.stopPropagation\(\); if\(typeof taskDayToggle==='function'\)taskDayToggle\(t,_dayKey\); else if\(typeof taskCheckToggle==='function'\)taskCheckToggle\(t\); renderPlanner\(\); \}\);/.test(html));
 
 // 이동시간 + 준비물
