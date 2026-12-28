@@ -55,7 +55,7 @@ t.ok('모달 버튼이 상태에 따라 라벨/동작 토글(+스냅샷 비움)'
 // 행 렌더: canceled 클래스 + 배지 + 체크 복원
 t.ok('행에 canceled 클래스', /\(task\.canceled\?' canceled':''\)/.test(html));
 t.ok('취소 행은 done 클래스 대신 canceled(_shownDone이 canceled 제외)', /var _shownDone=\(!!task\.done\|\|_dayQuotaDone\)&&!task\.canceled;/.test(html) && /el\.className='task-item pri-'\+\(task\.priority\|\|'none'\)\+\(_shownDone\?' done':''\)\+\(task\.canceled\?' canceled':''\)/.test(html));
-t.ok('🚫 취소됨 배지', /if\(task\.canceled\)mkBadge\('b-canceled','🚫 취소됨'\);/.test(html));
+t.ok('🚫 취소됨 배지(못함은 못함 배지)', /if\(task\.canceled\)\{ if\(task\.missed\)mkBadge\('b-missed','못함'\); else mkBadge\('b-canceled','🚫 취소됨'\); \}/.test(html));
 t.ok('취소된 할일 체크 클릭은 되돌리기', /if\(task\.canceled\)\{setTaskCanceled\(task,false\);return;\}toggleDone/.test(html));
 // 복제는 취소 상태 안 물려줌
 t.ok('복제 시 canceled 해제', /delete copy\.canceled; delete copy\.canceledAt;/.test(html));
@@ -80,9 +80,9 @@ t.ok('홈 .task-title도 취소선', /\.task-item\.canceled \.task-text,\.task-i
 t.ok('setTaskCanceled가 계획창도 다시 그림', /typeof renderPlanner==='function' && document\.getElementById\('plan-grid'\)\)renderPlanner\(\);/.test(html));
 t.ok('setTaskCanceled가 나탭 타임블록도 다시 그림', /if\(typeof renderHomeTimeBlocks==='function'\)renderHomeTimeBlocks\(\);/.test(html) && /계획 취소가 계획창·나탭 타임블록에도 즉시 반영/.test(html));
 t.ok('플래너 블록에 canceled 클래스', /el\.className='plan-block'\+\(done\?' done':''\)\+\(canceled\?' canceled':''\)/.test(html));
-t.ok('플래너 취소 블록 제목에 🚫 표시', /title\.textContent=\(isGoalRep\?'🎯 ':\(canceled\?'🚫 ':''\)\)\+\(t\.text\|\|'일정'\)/.test(html));
-t.ok('플래너 컨텍스트 메뉴에 계획 취소/되돌리기', /data-act="cancelplan">'\+\(t\.canceled\?'↩ 계획 되돌리기':'🚫 계획 취소'\)/.test(html));
-t.ok('플래너 메뉴 취소 동작 → setTaskCanceled', /else if\(a==='cancelplan'\)\{ if\(typeof setTaskCanceled==='function'\)setTaskCanceled\(t, !t\.canceled\);/.test(html));
+t.ok('플래너 취소 블록 제목에 🚫 표시(못함은 ✕)', /title\.textContent=\(isGoalRep\?'🎯 ':\(canceled\?\(t\.missed\?'✕ ':'🚫 '\):''\)\)\+\(t\.text\|\|'일정'\)/.test(html));
+t.ok('플래너 컨텍스트 메뉴에 계획 취소/되돌리기 + 못함', /data-act="cancelplan">'\+\(t\.canceled&&!t\.missed\?'↩ 계획 되돌리기':'🚫 계획 취소'\)/.test(html) && /data-act="missed">'\+\(t\.canceled&&t\.missed\?'↩ 못함 취소':'✕ 못함'\)/.test(html));
+t.ok('플래너 메뉴 취소·못함 동작 → taskSetStatus', /else if\(a==='cancelplan'\|\|a==='missed'\)\{ if\(typeof taskSetStatus==='function'\)taskSetStatus\(t, a==='missed'\?'missed':'canceled'\); \}/.test(html));
 t.ok('플래너 취소 CSS(취소선+점선)', /\.plan-block\.canceled\{opacity[\s\S]*?\.plan-block\.canceled \.plan-block-title\{text-decoration:line-through/.test(html));
 
 t.done();
