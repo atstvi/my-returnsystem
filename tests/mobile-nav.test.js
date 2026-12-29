@@ -12,7 +12,15 @@ t.ok('#m-tabbar 존재', /<nav id="m-tabbar"/.test(html));
 ['home','tasks','routine','inbox'].forEach(function(slug){
   t.ok('탭: '+slug, new RegExp('class="mtab" data-mslug="'+slug+'"[^>]*onclick="mNavGo\\(\''+slug+'\'\\)"').test(html));
 });
-t.ok('탭은 정확히 4개', (html.match(/class="mtab" data-mslug=/g)||[]).length===4);
+/* 루틴 탭은 임시로 숨기고(hidden) 그 자리에 계획 탭 — 보이는 탭은 여전히 4개(나·할일·계획·인박스) */
+t.ok('탭: planner', /class="mtab" data-mslug="planner"[^>]*onclick="mNavGo\('planner'\)"/.test(html));
+const visibleTabs = (html.match(/<button class="mtab" data-mslug="[a-z]+"[^>]*>/g)||[]).filter(x => !/\shidden[\s>]/.test(x));
+t.ok('보이는 탭은 정확히 4개(나·할일·계획·인박스)', visibleTabs.length===4 && /"planner"/.test(visibleTabs[2]));
+t.ok('루틴 탭은 숨김(사이드바·하단)', /data-mslug="routine"[^>]*aria-label="루틴" hidden>/.test(html) && /id="tab-routine" hidden data-page="routine"/.test(html));
+t.ok('사이드바: 루틴 자리에 계획 탭', /id="tab-home"[^\n]*\n(?:[^\n]*-->\n|[^\n]*\n)*?\s*<button class="tab-btn" id="tab-planner" data-page="planner"/.test(html));
+t.ok('숨김 탭 CSS', /\.tab-btn\[hidden\],#m-tabbar \.mtab\[hidden\]\{display:none\}/.test(html));
+t.ok('새로고침해도 계획 탭 유지(#planner)', /var valid=\[[^\]]*'planner'\]/.test(html));
+t.ok('계획 탭: 닫기(✕) 숨김', /id="plan-close" type="button" title="닫기" aria-label="닫기" hidden>/.test(html));
 t.ok('중앙 담기 FAB', /<button class="mfab" id="m-fab"[^>]*onclick="mCapture\(\)"/.test(html));
 
 // ── DOM: 더보기 시트 + 상단 더보기 버튼 ──
