@@ -57,4 +57,7 @@ t.ok('아이젠하워·계획창·하위·목표·프로젝트 보드에 적용'
 t.ok('✕·사선 모양 공통(그라디언트)', /--st-line-a:linear-gradient\(45deg/.test(html) && /\.eisen-check\.missed::after,[^{]*\{background:var\(--st-line-a\),var\(--st-line-b\)\}/.test(html));
 t.ok('편집창 체크: 못함·취소면 할 일로 되돌림', /if\(task\.canceled\)\{ taskModalSetStatus\(task,'todo'\); return; \}/.test(html));
 t.ok('편집창 상태 버튼 한 줄 가득', /#taskModal \.task-status-seg\{order:-1;display:flex;width:100%\}/.test(html));
+t.ok('프로젝트 할일: 완료는 체크(점 아님)', /\.pjt-row\.done:not\(\.canceled\) \.pjt-ck::after\{content:''/.test(html) && !/\.pjt-row\.done \.pjt-ck::before\{[^}]*inset 0 0 0 3px/.test(html));
+t.ok('타임라인 막대에 상태 클래스(프로젝트·전체)', /class="pj-bar2'\+\(cls==='pj-goal-sub'\?' pj-subbar':''\)\+\(done\?' done':''\)\+\(typeof taskRowStCls/.test(html) && /class="pj-bar2'\+\(done\?' done':''\)\+\(!g\.hobby&&typeof taskRowStCls/.test(html));
+t.ok('막대 상태별 모양(못함 ✕ · 계획 취소 점선)', /\.pj-bar2\.canceled\.missed\{opacity:\.6;text-decoration:none\}/.test(html) && /\.pj-bar2\.canceled:not\(\.missed\)\{background:transparent!important;[^}]*outline:1\.5px dashed/.test(html));
 t.done();

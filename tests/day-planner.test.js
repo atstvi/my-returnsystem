@@ -44,7 +44,7 @@ t.ok('_planHMp 자정 넘김 표기', ctx._planHMp(1560)==='02:00' && ctx._planH
 t.ok('플래너 페이지 마크업', /<div id="page-planner" class="page-container">/.test(html) && /id="plan-grid"/.test(html) && /id="plan-tray"/.test(html));
 t.ok('goPage에 planner 등록', /planner:  function\(\)\{ try\{ _initPlanner\(\); \}/.test(html) && /alwaysReinit = \{[^}]*planner:1\}/.test(html));
 t.ok('홈 타임블록에 계획 진입 버튼', /id="htb-plan-btn"/.test(html) && /getElementById\('htb-plan-btn'\)[\s\S]{0,120}goPage\('planner'\)/.test(html));
-t.ok('더보기 메뉴에 계획', /onclick="mMore\('planner'\)"/.test(html));
+t.ok('계획은 탭(사이드바·하단 탭)으로 이동', /id="tab-planner" data-page="planner"/.test(html) && /data-mslug="planner"[^>]*onclick="mNavGo\('planner'\)"/.test(html) && !/onclick="mMore\('planner'\)"/.test(html));
 t.ok('빈 곳 드래그로 새 블록 생성', /function _planBindGridCreate\(grid\)\{[\s\S]*?_planCreateTask\(s,en\)/.test(html) && /function _planCreateTask\(sm,em\)\{[\s\S]*?tasks\.unshift\(t\)/.test(html));
 t.ok('블록 이동/리사이즈', /function _planBindBlock\(el,t,o,START,SLOT_H,rz\)\{[\s\S]*?t\.date=baseDate; t\.timeStart=_planHM\(a\.min\); t\.timeEnd=_planHM\(em2\)/.test(html));
 t.ok('트레이 드래그로 시간 배치', /function _planBindTrayDrag\(item, ?opts\)\{[\s\S]*?_planSchedule\(kind,pid,m\)/.test(html));

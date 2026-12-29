@@ -18,7 +18,7 @@ t.ok('두 함수 전역 노출(공유)', /window\.returnUnlinkedSchedules=return
 t.ok('트레이가 공유 집합 사용', /var unlinked=\(typeof returnUnlinkedSchedules==='function'\)\?returnUnlinkedSchedules\(\)/.test(html));
 t.ok('진행표: 정리할 것 N / 완료', /정리할 것 '\+remain\+'개/.test(html) && /오늘 정리 완료/.test(html));
 t.ok('완료 판정 remain===0', /var doneAll=\(remain===0\);/.test(html) && /remain=inbox\.length\+unlinked\.length\+overdue\.length;/.test(html));
-t.ok('분류 헤더 항상+빈 곳 ✓', /function section\(icon,label,count,bodyHtml,emptyMsg\)\{[\s\S]*?count>0\?'<span class="cnt">'\+count\+'<\/span>':'<span class="cnt ok">✓<\/span>'/.test(html));
+t.ok('분류 헤더 항상+빈 곳 ✓', /function section\(icon,label,count,bodyHtml,emptyMsg,extraWhenEmpty\)\{[\s\S]*?count>0\?'<span class="cnt">'\+count\+'<\/span>':'<span class="cnt ok">✓<\/span>'/.test(html));
 t.ok('4개 분류(마감·연결·인박스·지난)', /section\(PI\.clock,'다가오는 마감'[\s\S]*?section\(PI\.link,'연결 필요'[\s\S]*?section\(PI\.inbox,'인박스'[\s\S]*?section\(PI\.back,'지난 할일'/.test(html));
 t.ok('시간 미정 트레이 섹션 제거(종일 줄로 이동)', !/section\('🕘','시간 미정 할일'/.test(html));
 // 종일 할일: 탭=편집창, 길게=현재 조작창(빠른 처리), 드래그=시간 배치
@@ -29,7 +29,7 @@ t.ok('종일 칩: 탭→편집창, 우클릭→빠른 처리(롱프레스 없음
 t.ok('우클릭(contextmenu)=조작 진입(onContext 우선, 없으면 onLongPress)', /var _ctxFn=\(typeof opts\.onContext==='function'\)\?opts\.onContext:\(\(typeof opts\.onLongPress==='function'\)\?opts\.onLongPress:null\);\s*if\(_ctxFn\)\{ item\.addEventListener\('contextmenu',function\(e\)\{ e\.preventDefault\(\); _ctxFn\(\); \}\); \}/.test(html));
 t.ok('우클릭은 탭/드래그 로직 제외(버튼 가드)', /item\.addEventListener\('pointerdown',function\(e\)\{\s*if\(e\.button&&e\.button!==0\)return;/.test(html));
 t.ok('드래그 시작 임계값 4px(조금만 끌어도 배치)', /if\(!moved\)\{ if\(Math\.abs\(ev\.clientX-x0\)<=4&&Math\.abs\(ev\.clientY-y0\)<=4\)return;/.test(html));
-t.ok('연결 필요 행: 탭 연결 + 끌어서 시간 배치(kind=link, 손가락은 탭 안내만)', /section\(PI\.link,'연결 필요',unlinked\.length,unlinked\.map\(function\(t\)\{[\s\S]*?item2\('link',t\.id,PI\.link[\s\S]*?연결 할일 없음 — 탭해서 연결 · 끌어서 시간 배치/.test(html));
+t.ok('연결 필요 행: 탭 연결 + 끌어서 시간 배치(kind=link, 손가락은 탭 안내만)', /var linkRow=function\(t\)\{[\s\S]*?item2\('link',t\.id,PI\.link[\s\S]*?연결 할일 없음 — 탭해서 연결 · 끌어서 시간 배치[\s\S]*?section\(PI\.link,'연결 필요',unlinked\.length,unlinked\.map\(linkRow\)/.test(html));
 
 // ── 오늘 상황처럼 계획창에서도 인라인 '연결' (탭 → 이름·날짜 → homeMakeLinkedTask) ──
 t.ok('link 탭은 인라인 연결 시트로', /if\(kind==='link'\)\{ _planConnectSheet\(pid\); return; \}/.test(html));
@@ -49,4 +49,15 @@ t.ok('내일로 미루기: 날짜 +1', /#ptq-tmr'\)\.addEventListener\('click',f
 t.ok('오늘 상황에 계획창 정리 진입', /var _triageN = \(typeof returnTriageRemain==='function'\) \? returnTriageRemain\(\) : 0;[\s\S]*?🗂️ 계획창에서 정리 ' \+ _triageN[\s\S]*?goPage\('planner'\)/.test(html));
 t.ok('계획 정리 칩 스타일 sig-plan', /\.sig-plan \{ background:var\(--accent-light\)/.test(html));
 
+
+/* 1년 넘게 남은 '연결 필요'는 기본 접힘 + 정리할 것 개수에서 제외 */
+const { sliceBlock } = require('./lib');
+const vm2 = require('vm');
+const farSrc = sliceBlock(html, 'function returnUnlinkedIsFar(t, today){', 'var _planShowFarLinks=false;');
+const fc = { String, Date, isNaN }; vm2.createContext(fc); vm2.runInContext(farSrc, fc);
+t.ok('1년 이내는 그대로', fc.returnUnlinkedIsFar({ date: '2027-12-29' }, '2026-12-29') === false && fc.returnUnlinkedIsFar({ date: '2026-06-01' }, '2026-12-29') === false);
+t.ok('1년 넘으면 먼 일정', fc.returnUnlinkedIsFar({ date: '2027-12-30' }, '2026-12-29') === true && fc.returnUnlinkedIsFar({ date: '2030-01-01' }, '2026-12-29') === true);
+t.ok('날짜 없으면 아님', fc.returnUnlinkedIsFar({}, '2026-12-29') === false);
+t.ok('트레이: 먼 일정 분리 + 기본 접힘 토글', /unlinked=unlinked\.filter\(function\(t\)\{ return !returnUnlinkedIsFar\(t,TKK\); \}\);/.test(html) && /var _planShowFarLinks=false;/.test(html) && /data-plan-far aria-expanded/.test(html) && /_planShowFarLinks=!_planShowFarLinks; _planRenderTray\(\);/.test(html));
+t.ok('정리할 것 개수(공유)도 먼 일정 제외', /returnUnlinkedSchedules\(\)\.filter\(function\(t\)\{ return !returnUnlinkedIsFar\(t,TKK\); \}\)\.length/.test(html));
 t.done();
