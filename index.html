@@ -4859,6 +4859,11 @@ html.pjb-fs-lock{overflow:hidden}
 /* 삭제·복제(부차/파괴적)는 왼쪽으로 밀어 확인 버튼과 떨어뜨린다. 덕분에 폭이
    좁아도 취소·저장이 흩어지지 않고, 넉넉하면 한 줄에 깔끔히 정렬된다. */
 #taskModal #modal-dup-btn{margin-right:auto}
+/* 자동 저장 표시 — 닫기 버튼 왼쪽에 작게 */
+.modal-autosave{align-self:center;font-size:var(--text-xs);color:var(--fg-4);margin-right:var(--sp-2)}
+.modal-autosave:empty{display:none}
+.modal-autosave.saved{color:var(--success)}
+.modal-autosave.saved::before{content:'✓ '}
 
 /* Priority picker inside modal */
 .prio-picker{display:flex;gap:var(--sp-2)}
@@ -10844,7 +10849,7 @@ body #cal-days .cal-day.tsd-drop-on[data-dk],#cal-week-strip .cws-day.tsd-drop-o
 <!-- APP -->
 <!-- Tasks modals -->
 <!-- TASK EDIT MODAL -->
-<div class="overlay" id="taskModal" role="dialog" aria-modal="true" aria-label="할일 편집">
+<div class="overlay" id="taskModal" role="dialog" aria-modal="true" aria-label="할일 편집" data-autosave>
   <div class="modal">
     <div class="modal-head">
       <div class="modal-title-row">
@@ -10993,8 +10998,8 @@ body #cal-days .cal-day.tsd-drop-on[data-dk],#cal-week-strip .cws-day.tsd-drop-o
         <button class="btn btn-ghost" id="modal-dup-btn" type="button" title="이 할일을 복제">복제</button>
         <button class="btn btn-ghost" id="modal-focus-btn" type="button" title="계획된 시간 그대로 집중 기록 추가">⏱ 집중 기록</button>
         <button class="btn btn-ghost" id="modal-ws-btn" type="button" title="작업대 창으로 열기 — 이 할일 하나만 띄워 두고 집중"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>작업대</button>
-        <button class="btn btn-ghost modal-confirm" onclick="tasksCloseModal()">취소</button>
-        <button class="btn btn-primary modal-confirm" onclick="saveModal()">저장</button>
+        <span class="modal-autosave modal-confirm" id="modal-autosave" aria-live="polite"></span>
+        <button class="btn btn-primary modal-confirm" id="modal-done-btn" type="button" onclick="tasksDismissModal()">닫기</button>
       </div>
     </div>
   </div>
@@ -13888,6 +13893,7 @@ function syncMobileNav(slug){
 function mNavGo(slug){
   mMoreClose();
   if(slug==='tasks'&&typeof tasksNavToday==='function')tasksNavToday();
+  if(slug==='planner'&&typeof planNavToday==='function')planNavToday();
   if(typeof goPage==='function')goPage(slug);
   try{ var st=document.querySelector('.page-container.active'); if(st&&st.scrollTo)st.scrollTo({top:0,behavior:'auto'}); }catch(e){}
 }
@@ -14978,7 +14984,7 @@ var musicOldInit= _initMusic;
 _initMusic=function(){musicOldInit();musicUiEnsure();musicBindProgressSeek();musicStartProgressTimer();var mini=document.getElementById('music-mini-player');if(mini&&!mini.dataset.expandBound){mini.dataset.expandBound='1';mini.addEventListener('click',function(e){if(e.target&&e.target.id==='music-mini-progress')return;mini.classList.toggle('expanded');});}};
 
 document.querySelectorAll('.tab-btn[data-page]').forEach(function(btn){
-  btn.addEventListener('click',function(){ if(btn.dataset.page==='tasks'&&typeof tasksNavToday==='function')tasksNavToday(); goPage(btn.dataset.page); });
+  btn.addEventListener('click',function(){ if(btn.dataset.page==='tasks'&&typeof tasksNavToday==='function')tasksNavToday(); if(btn.dataset.page==='planner'&&typeof planNavToday==='function')planNavToday(); goPage(btn.dataset.page); });
 });
 
 /* Media-sync manifest constants — declared here (not at their original spot
@@ -21199,6 +21205,13 @@ function _initPlanner(){
   b('plan-range',function(){ _planOpenRange(); });
   var dp=document.getElementById('plan-daypick'); if(dp&&!dp._planBound){ dp._planBound=1; dp.addEventListener('click',function(e){ var btn=e.target.closest('[data-plan-days]'); if(btn){ _planSetDays(parseInt(btn.getAttribute('data-plan-days'),10)); } }); }
   renderPlanner();
+}
+/* 계획 탭(사이드바·하단 탭)을 누르면 늘 오늘로 — 들어올 때도, 계획 탭에서 다시 누를 때도(할일 탭과 같게).
+   보던 날 수(1일·2일·3일·1주)는 그대로, 시간축은 지금 시각 쪽으로 다시 맞춘다. */
+function planNavToday(){
+  _planDate=_planToday();
+  var g=document.getElementById('plan-grid'); if(g)g._planScrolled=false;
+  if(typeof _currentPage!=='undefined'&&_currentPage==='planner'){ try{ renderPlanner(); }catch(_e){} }
 }
 window.renderPlanner=renderPlanner; window._initPlanner=_initPlanner; window.planOpen=function(){ _planReturnPage=(typeof _currentPage!=='undefined'?_currentPage:'home'); if(_planReturnPage==='planner')_planReturnPage='home'; goPage('planner'); };
 
@@ -30322,6 +30335,8 @@ function rdsActionSheet(opt){
   ['pointerdown','keydown','dragenter','paste'].forEach(function(t){ window.addEventListener(t,snapOn,true); });
   /* 바탕 안의 입력칸, 또는 dim이 형제 요소인 시트(빠르게 담기 등)의 입력칸 */
   function dirtyFor(bd){
+    /* 자동 저장 창(할일·위시 편집)은 바탕을 누르면 저장하고 닫으므로 묻지 않는다 */
+    if(bd&&bd.hasAttribute&&bd.hasAttribute('data-autosave'))return null;
     var sib=/dim|backdrop/i.test(String(bd.className||'')+' '+String(bd.id||''));
     return dirtyIn(bd)||(sib?(dirtyIn(bd.nextElementSibling)||dirtyIn(bd.previousElementSibling)):null)
       ||changedIn(topOf(bd))||(sib?(changedIn(bd.nextElementSibling)||changedIn(bd.previousElementSibling)):null);
@@ -31639,6 +31654,7 @@ function tasksOpenNewModal(seed){
   bindTaskModalRows(taskModalDraft);
   if(typeof taskLunarUpdateHint==='function')taskLunarUpdateHint();
   taskModalEl.classList.add('open');
+  taskModalAutoBegin();
   setTimeout(function(){document.getElementById('modalTitle').focus();},50);
 }
 
@@ -31871,6 +31887,7 @@ function tasksOpenModal(task){
   /* Workstation button */
   document.getElementById('modal-ws-btn').onclick=function(){
     var _wsId=task.id;
+    taskModalAutoSaveNow();
     tasksCloseModal();
     openTaskWorkstation(_wsId);
   };
@@ -31900,7 +31917,7 @@ function tasksOpenModal(task){
   }
   /* 복제 — 같은 내용의 독립 할일을 만든다. */
   var _dupBtn=document.getElementById('modal-dup-btn');
-  if(_dupBtn)_dupBtn.onclick=function(){ tasksCloseModal(); duplicateTask(task); };
+  if(_dupBtn)_dupBtn.onclick=function(){ taskModalAutoSaveNow(); tasksCloseModal(); duplicateTask(task); };
   /* 집중 기록 추가 — 계획된 시작 시간이 있을 때만. */
   var _focBtn=document.getElementById('modal-focus-btn');
   if(_focBtn){ var _hasTime=/^\d{1,2}:\d{2}$/.test(String(task.timeStart||'')); _focBtn.disabled=!_hasTime; _focBtn.title=_hasTime?'계획된 시간 그대로 집중 기록 추가':'시작 시간을 정하면 사용할 수 있어요'; _focBtn.onclick=function(){ focusAddRecordForTask(task); }; }
@@ -31908,6 +31925,7 @@ function tasksOpenModal(task){
   bindTaskModalRows(task);
   if(typeof taskLunarUpdateHint==='function')taskLunarUpdateHint();
   taskModalEl.classList.add('open');
+  taskModalAutoBegin();
   setTimeout(function(){document.getElementById('modalTitle').focus();},50);
 }
 
@@ -32566,11 +32584,115 @@ function tasksCloseModal(){
   renderList();renderCal();
 }
 function closeModal(){
-  if(taskModalEl && taskModalEl.classList.contains('open')) { tasksCloseModal(); return; }
+  /* 할일 편집창은 자동 저장 창 — Esc·닫기는 아래 전용 처리(tasksDismissModal: 저장하고 닫기)가 맡는다.
+     예전엔 여기서 tasksCloseModal(되돌리고 닫기)을 먼저 불러, Esc로 닫으면 고친 내용이 사라졌다. */
+  if(taskModalEl && taskModalEl.classList.contains('open')) return;
   if(typeof homeModalEl !== 'undefined' && homeModalEl) homeModalEl.classList.remove('open');
 }
-taskModalEl.addEventListener('click',function(e){if(e.target===taskModalEl)tasksCloseModal();});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'){tasksCloseModal();closeMoreMenu();}});
+taskModalEl.addEventListener('click',function(e){if(e.target===taskModalEl)tasksDismissModal();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){
+  /* 편집창 위에 다른 창(행 편집·확인 시트 등)이 떠 있으면 Esc는 그 창 몫 — 편집창은 그대로 */
+  if(_tmOpen()){ if(document.getElementById('repeat-scope-dialog')||document.querySelector('.overlay.open:not(#taskModal),.rds-sheet-dim'))return; tasksDismissModal(); }
+  closeMoreMenu();}});
+
+/* ════════ 할일 편집창 자동 저장 — 저장/취소 버튼 없이 항상 저장 ════════
+   · 이미 있는 단발 할일: 고치고 0.7초 쉬면 바로 저장(창은 그대로) + 닫을 때·앱이 백그라운드로 갈 때 남은 것 저장.
+   · 반복·시간표·규칙 할일: '이 항목만/이후/모두'를 물어야 해서 닫을 때 한 번 저장(saveModal 그대로).
+   · 새 할일: 닫을 때 추가(제목이 있을 때). 아무것도 안 바꾸고 닫으면 안 만든다(인박스 등에서 미리 채운 창 포함).
+   · '바뀜'은 내가 손댄 것만 — 입력칸 값과, 행 편집이 메모리에서만 바꾸는 필드(TM_AUTO_KEYS)를 연 순간과 비교.
+     열어 두는 동안 다른 기기에서 온 변경은 손댄 것으로 치지 않아, 그냥 열었다 닫아도 덮어쓰지 않는다. */
+var _tmAuto={timer:null,domSig:'',objSig:''};
+var TM_AUTO_KEYS=['deadlineId','_repeat','_repeatId','repeatRuleId','sourceType','_repeatOccurrence','_ruleId','_ruleGen','activeRuleId','_isTt','travelMin','prepItems'];
+function _tmOpen(){ return !!(typeof taskModalEl!=='undefined'&&taskModalEl&&taskModalEl.classList.contains('open')); }
+function _tmLive(){ return (editId!=null&&typeof tasks!=='undefined')?tasks.find(function(t){return String(t.id)===String(editId);}):null; }
+function _tmDomSig(){
+  var g=function(id){ var el=document.getElementById(id); if(!el)return ''; return el.type==='checkbox'?(el.checked?'1':'0'):String(el.value==null?'':el.value); };
+  return JSON.stringify([g('modalTitle'),g('modalMemo'),String(editPrio||''),g('modal-date-input'),(typeof taskModalSomedayOn==='function'&&taskModalSomedayOn())?1:0,
+    g('modal-dl-input'),g('modal-dl-time-input'),g('modal-special-toggle'),g('modal-cat-sel'),g('modal-project-sel'),g('modal-ts'),g('modal-te'),g('modal-notif-sel')]);
+}
+function _tmObjSig(o){ if(!o)return ''; var out={}; TM_AUTO_KEYS.forEach(function(k){ out[k]=(o[k]===undefined?null:o[k]); }); try{ return JSON.stringify(out); }catch(_e){ return ''; } }
+function _tmIsRecurring(){
+  var o=taskModalSnapshot||_tmLive(); if(!o)return false;
+  return !!(o._isTt||o._repeatId||o.repeatRuleId||o.sourceType==='repeat'||o._repeatOccurrence||(o._repeat&&(o._repeat===true||o._repeat.kind))
+    ||o._ruleGen||o.sourceType==='activeRule'||o._ruleId||o.activeRuleId);
+}
+function _tmNote(state){
+  var el=document.getElementById('modal-autosave'); if(!el)return;
+  el.classList.toggle('saved',state==='saved');
+  el.textContent=state==='saved'?'저장됨':(state==='close'?'닫을 때 저장':(state==='auto'?'자동 저장':''));
+}
+function taskModalAutoBegin(){
+  clearTimeout(_tmAuto.timer); _tmAuto.timer=null;
+  _tmAuto.domSig=_tmDomSig(); _tmAuto.objSig=_tmObjSig(taskModalDraft||_tmLive());
+  var isNew=!!taskModalDraft, btn=document.getElementById('modal-done-btn');
+  if(btn){ btn.textContent=isNew?'추가':'닫기'; btn.className='btn modal-confirm '+(isNew?'btn-primary':'btn-ghost'); btn.title=isNew?'이 할일 추가':'닫기 — 고친 내용은 자동 저장돼요'; }
+  _tmNote(isNew?'':(_tmIsRecurring()?'close':'auto'));
+}
+function taskModalIsDirty(){
+  if(!_tmOpen())return false;
+  return _tmDomSig()!==_tmAuto.domSig || _tmObjSig(taskModalDraft||_tmLive())!==_tmAuto.objSig;
+}
+/* 지금 바로 저장(창은 그대로) — 이미 있는 단발 할일만. 저장했으면 true. */
+function taskModalAutoSaveNow(){
+  clearTimeout(_tmAuto.timer); _tmAuto.timer=null;
+  if(!_tmOpen()||taskModalDraft||editId==null)return false;
+  var task=_tmLive(); if(!task||_tmIsRecurring()||!taskModalIsDirty())return false;
+  _writeTaskFromModal(task,{
+    text:document.getElementById('modalTitle').value.trim()||task.text,
+    note:document.getElementById('modalMemo').value,
+    priority:editPrio,
+    date:taskModalDateValue(task.date||selDate||TK),
+    deadlineDate:document.getElementById('modal-dl-input').value||'',
+    deadlineTime:document.getElementById('modal-dl-time-input').value||'',
+    isSpecial:!!document.getElementById('modal-special-toggle').checked,
+    catId:document.getElementById('modal-cat-sel').value,
+    projectId:(document.getElementById('modal-project-sel')||{}).value||null,
+    timeStart:document.getElementById('modal-ts').value,
+    timeEnd:document.getElementById('modal-te').value,
+    notifLead:(document.getElementById('modal-notif-sel')||{}).value,
+    travelMin:parseInt(task.travelMin,10)||0
+  });
+  syncTaskRepeatItem(task);
+  saveTaskData();
+  if(typeof renderProjects==='function')renderProjects();
+  try{ renderList(); renderCal(); }catch(_e){}
+  _tmAuto.domSig=_tmDomSig(); _tmAuto.objSig=_tmObjSig(task);
+  _tmNote('saved');
+  return true;
+}
+function taskModalAutoSchedule(){
+  if(!_tmOpen()||taskModalDraft||editId==null||_tmIsRecurring())return;
+  clearTimeout(_tmAuto.timer); _tmAuto.timer=setTimeout(taskModalAutoSaveNow,700);
+}
+/* 편집창(과 그 위의 행 편집 창)에서 치거나 고르거나 누르면 저장 예약 — 실제로 바뀐 게 없으면 저장 안 함 */
+['input','change','click'].forEach(function(ev){ document.addEventListener(ev,function(){ if(_tmOpen())taskModalAutoSchedule(); },true); });
+/* 닫기(닫기 버튼·바탕·Esc) = 저장하고 닫기 */
+function tasksDismissModal(){
+  clearTimeout(_tmAuto.timer); _tmAuto.timer=null;
+  if(!_tmOpen())return;
+  if(taskModalDraft){
+    var title=(document.getElementById('modalTitle').value||'').trim();
+    var dirty=taskModalIsDirty();
+    if(title&&dirty){ saveModal(); return; }
+    if(!title&&dirty&&typeof rdsActionSheet==='function'){
+      rdsActionSheet({ title:'제목이 없어요', sub:'제목을 쓰면 할일로 추가돼요.', items:[
+        {icon:'pen', label:'계속 쓰기', onClick:function(){ try{ document.getElementById('modalTitle').focus(); }catch(_e){} }},
+        {icon:'close', label:'버리고 닫기', danger:true, onClick:function(){ tasksCloseModal(); }}
+      ]});
+      return;
+    }
+    tasksCloseModal(); return;
+  }
+  if(taskModalIsDirty()){ saveModal(); return; }   /* 반복·규칙이면 여기서 '어디까지' 묻기 */
+  tasksCloseModal();
+}
+/* 앱이 백그라운드로 가거나 닫힐 때: 열려 있는 편집창의 고친 내용 저장 */
+function rdsAutosaveFlushAll(){
+  try{ taskModalAutoSaveNow(); }catch(_e){}
+  try{ if(typeof _wishEditorFlush==='function')_wishEditorFlush(); }catch(_e){}
+}
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden')rdsAutosaveFlushAll(); });
+window.addEventListener('pagehide',rdsAutosaveFlushAll);
 
 
 
@@ -60240,6 +60362,7 @@ function wishPrepImageFile(file, cb){
 }
 
 /* ── 편집/추가 모달(동적 생성) ── */
+var _wishEditorFlush=null;   /* 열린 위시 편집창의 '지금 저장'(앱이 백그라운드로 갈 때) */
 function wishOpenEditor(item){
   var editing=!!item;
   var draft=Object.assign({currency:'KRW',status:'candidate',rating:0},item||{});
@@ -60247,7 +60370,7 @@ function wishOpenEditor(item){
   draft.extras=wishExtras(item||{}).map(function(x){return {label:x.label||'',amount:x.amount};});
   draft.links=wishLinks(item||{}).map(function(l){return {label:l.label||'',url:l.url||''};});
   var old=document.getElementById('wish-editor');if(old)old.remove();
-  var ov=document.createElement('div');ov.className='overlay open';ov.id='wish-editor';
+  var ov=document.createElement('div');ov.className='overlay open';ov.id='wish-editor';ov.setAttribute('data-autosave','');
   var cats=wishCategories().map(function(c){return '<option value="'+wishEsc(c.name)+'">';}).join('');
   var curOpts=Object.keys(WISH_CUR_SYM).map(function(k){return '<option value="'+k+'"'+(draft.currency===k?' selected':'')+'>'+k+'</option>';}).join('');
   var statusOpts=WISH_STATUS.map(function(s){return '<option value="'+s.key+'"'+(draft.status===s.key?' selected':'')+'>'+wishEsc(s.label)+'</option>';}).join('');
@@ -60268,13 +60391,13 @@ function wishOpenEditor(item){
     +'<div class="field"><label class="field-label">단점</label><textarea class="field-ta" id="wf-cons" rows="2" placeholder="줄바꿈으로 여러 개">'+wishEsc(draft.cons||'')+'</textarea></div></div>'
     +'<div class="field"><label class="field-label">메모</label><textarea class="field-ta" id="wf-note" rows="2">'+wishEsc(draft.note||'')+'</textarea></div>'
     +'</div>'
-    +'<div class="modal-foot">'+(editing?'<button class="btn btn-ghost danger" id="wish-del">삭제</button>':'')+'<span style="flex:1"></span><button class="btn btn-ghost" id="wish-cancel">취소</button><button class="btn btn-primary" id="wish-save">저장</button></div></div>';
+    +'<div class="modal-foot">'+(editing?'<button class="btn btn-ghost danger" id="wish-del">삭제</button>':'')+'<span style="flex:1"></span><span class="modal-autosave" id="wish-autosave" aria-live="polite">'+(editing?'자동 저장':'')+'</span><button class="btn '+(editing?'btn-ghost':'btn-primary')+'" id="wish-done" type="button">'+(editing?'닫기':'추가')+'</button></div></div>';
   document.body.appendChild(ov);
   /* 보기 창에서 '편집'으로 열었으면, 닫힐 때(저장·취소) 보기 창으로 돌아간다(삭제했으면 안 돌아감). */
   var _afterClose=_wishEditorAfterClose; _wishEditorAfterClose=null;
-  function close(){ov.remove(); if(_afterClose)setTimeout(_afterClose,0);}
-  ov.addEventListener('click',function(e){if(e.target===ov)close();});
-  ov.querySelector('#wish-cancel').addEventListener('click',close);
+  function close(){ clearTimeout(autoTimer); _wishEditorFlush=null; ov.remove(); if(_afterClose)setTimeout(_afterClose,0);}
+  ov.addEventListener('click',function(e){if(e.target===ov)dismiss();});
+  ov.querySelector('#wish-done').addEventListener('click',function(){ dismiss(); });
   var fileInput=ov.querySelector('#wish-imgfile');
   /* 사진 썸네일 스트립 */
   function renderThumbs(){
@@ -60361,10 +60484,26 @@ function wishOpenEditor(item){
   ov.querySelectorAll('[data-wishstar]').forEach(function(b){b.addEventListener('click',function(){var v=parseInt(b.getAttribute('data-wishstar'),10)||0; ratingInput.value=(v===0?'':String(v)); paintStars();});});
   ratingInput.addEventListener('input',paintStars);
   paintStars();
-  if(editing)ov.querySelector('#wish-del').addEventListener('click',function(){wishDelete(item.id);close();});
-  ov.querySelector('#wish-save').addEventListener('click',function(){
-    var title=(ov.querySelector('#wf-title').value||'').trim();
-    if(!title){if(typeof showToast==='function')showToast('이름을 입력해 주세요');ov.querySelector('#wf-title').focus();return;}
+  if(editing)ov.querySelector('#wish-del').addEventListener('click',function(){clearTimeout(autoTimer);wishDelete(item.id);close();});
+  /* ── 자동 저장 — 저장/취소 버튼 없이: 고치고 0.7초 쉬면 저장, 닫을 때(닫기·바탕)·앱이 백그라운드로 갈 때 남은 것 저장.
+     새 위시는 이름이 생기는 순간 추가되고, 그다음부터는 그 항목을 고친다. 저장은 한 번에 하나씩(순서대로). */
+  function sig(){
+    var v=function(id){ var el=ov.querySelector('#'+id); return el?String(el.value==null?'':el.value):''; };
+    return JSON.stringify([v('wf-title'),v('wf-cat'),v('wf-status'),v('wf-price'),v('wf-cur'),v('wf-url'),v('wf-rating'),v('wf-pros'),v('wf-cons'),v('wf-note'),
+      draft.images.map(function(im){ return [im.ref||'',im.sync?1:0,im._pendingFull?1:0]; }),draft.extras,draft.links]);
+  }
+  var savedSig=sig(), autoTimer=null, chain=Promise.resolve();
+  function note(st){ var el=ov.querySelector('#wish-autosave'); if(!el)return; el.classList.toggle('saved',st==='saved'); el.textContent=st==='saved'?'저장됨':'자동 저장'; }
+  function dirty(){ return sig()!==savedSig; }
+  function commit(){ chain=chain.then(doCommit).catch(function(e){ try{ console.warn('wish autosave',e); }catch(_e){} return false; }); return chain; }
+  function doCommit(){
+    if(!dirty())return true;
+    var sigAt=sig();
+    /* 목록을 다시 그리면(renderWishlist) 저장소에서 새로 읽어 객체가 바뀐다 — 매번 id로 지금 것을 찾아 고친다
+       (안 그러면 두 번째 저장부터 옛 객체를 고쳐 저장이 안 됐다). 지워졌으면 새로 담지 않는다. */
+    if(item){ var _cur=(wishlist||[]).find(function(x){ return x&&String(x.id)===String(item.id); }); if(!_cur)return false; item=_cur; }
+    var title=(ov.querySelector('#wf-title').value||'').trim()||(item&&item.title)||'';
+    if(!title)return false;
     var priceRaw=ov.querySelector('#wf-price').value;
     var rec=item||{id:'wl_'+Date.now()+'_'+Math.floor(Math.random()*9999),createdAt:Date.now()};
     rec.title=title;
@@ -60388,15 +60527,41 @@ function wishOpenEditor(item){
       }
       delete im._pendingFull; return Promise.resolve();
     });
-    Promise.all(jobs).then(function(){
+    return Promise.all(jobs).then(function(){
       rec.images=draft.images.map(function(im){return {ref:im.ref||'',sync:im.sync||''};}).filter(function(im){return im.ref||im.sync;});
       var rep0=rec.images[0]||{}; rec.imageRef=rep0.ref||''; rec.imageSync=rep0.sync||'';
       rec.updatedAt=Date.now();
-      if(!item)wishlist.push(rec);
-      wishSave();renderWishlist();close();
-      if(typeof showToast==='function')showToast(editing?'수정했어요':'위시에 담았어요');
+      var added=!item;
+      if(added){ wishlist.push(rec); item=rec; }
+      wishSave();renderWishlist();
+      /* 사진 저장으로 draft가 바뀌었어도(ref 확정) 같은 내용 — 저장 시작 때의 서명 기준 + 확정된 사진 반영 */
+      savedSig=(sig()===sigAt)?sigAt:sig();
+      if(document.body.contains(ov))note('saved');
+      if(added&&!document.body.contains(ov)&&typeof showToast==='function')showToast('위시에 담았어요');
+      return true;
     });
-  });
+  }
+  function schedule(){ clearTimeout(autoTimer); autoTimer=setTimeout(function(){ autoTimer=null; if(document.body.contains(ov)&&dirty()&&((ov.querySelector('#wf-title').value||'').trim()||item))commit(); },700); }
+  ['input','change','click'].forEach(function(ev){ ov.addEventListener(ev,function(e){ if(e.target&&e.target.closest&&e.target.closest('#wish-done,#wish-del'))return; schedule(); }); });
+  /* 사진 추가는 파일 읽기가 끝난 뒤 바뀌므로 잠시 뒤 한 번 더 확인 */
+  ov.addEventListener('change',function(e){ if(e.target&&e.target.id==='wish-imgfile')setTimeout(schedule,900); });
+  document.addEventListener('paste',function _wp(){ if(!document.body.contains(ov)){ document.removeEventListener('paste',_wp,true); return; } setTimeout(schedule,900); },true);
+  _wishEditorFlush=function(){ if(document.body.contains(ov)&&dirty()&&((ov.querySelector('#wf-title').value||'').trim()||item))commit(); };
+  function dismiss(){
+    clearTimeout(autoTimer); autoTimer=null;
+    var hasTitle=!!((ov.querySelector('#wf-title').value||'').trim()||item);
+    if(!dirty()){ close(); return; }
+    if(!hasTitle){
+      if(typeof rdsActionSheet!=='function'){ close(); return; }
+      rdsActionSheet({ title:'이름이 없어요', sub:'이름을 쓰면 위시에 담겨요.', items:[
+        {icon:'pen', label:'계속 쓰기', onClick:function(){ try{ ov.querySelector('#wf-title').focus(); }catch(_e){} }},
+        {icon:'close', label:'버리고 닫기', danger:true, onClick:close}
+      ]});
+      return;
+    }
+    var wasNew=!editing&&!item;
+    commit().then(function(ok){ close(); if(ok&&wasNew&&typeof showToast==='function')showToast('위시에 담았어요'); });
+  }
   setTimeout(function(){var tn=ov.querySelector('#wf-title');if(tn)tn.focus();},40);
 }
 function wishDelete(id){

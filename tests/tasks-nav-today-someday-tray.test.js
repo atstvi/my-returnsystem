@@ -8,7 +8,7 @@ const html = readIndex();
 const t = runner('할일 탭 오늘 · 계획창 언젠가 제안');
 
 // ── (1) 배선 ──
-t.ok('사이드바 할일 탭 → 오늘', /if\(btn\.dataset\.page==='tasks'&&typeof tasksNavToday==='function'\)tasksNavToday\(\); goPage\(btn\.dataset\.page\);/.test(html));
+t.ok('사이드바 할일 탭 → 오늘', /if\(btn\.dataset\.page==='tasks'&&typeof tasksNavToday==='function'\)tasksNavToday\(\); if\(btn\.dataset\.page==='planner'&&typeof planNavToday==='function'\)planNavToday\(\); goPage\(btn\.dataset\.page\);/.test(html));
 t.ok('하단 탭(mNavGo) 할일 → 오늘', /function mNavGo\(slug\)\{\s*mMoreClose\(\);\s*if\(slug==='tasks'&&typeof tasksNavToday==='function'\)tasksNavToday\(\);/.test(html));
 const navSrc = sliceBlock(html, 'function tasksNavToday(){', "document.getElementById('btn-cal-view')");
 function mk(cur){
