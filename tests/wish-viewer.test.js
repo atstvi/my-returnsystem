@@ -32,7 +32,7 @@ t.ok('상태 바꾸면 updatedAt + 저장(동기화 LWW)', /x\.status=s2\.key; x
 t.ok('글은 전부 이스케이프', /wishEsc\(w\.title\|\|'무제'\)/.test(vw) && /wishEsc\(w\.note\)/.test(vw) && /wishEsc\(l\.url\)/.test(vw));
 
 const ed = sliceBlock(html, 'function wishOpenEditor(', 'function wishDelete(');
-t.ok('편집창: 닫힐 때 보기 창 복귀 훅(한 번만)', /var _afterClose=_wishEditorAfterClose; _wishEditorAfterClose=null;/.test(ed) && /function close\(\)\{ov\.remove\(\); if\(_afterClose\)setTimeout\(_afterClose,0\);\}/.test(ed));
+t.ok('편집창: 닫힐 때 보기 창 복귀 훅(한 번만)', /var _afterClose=_wishEditorAfterClose; _wishEditorAfterClose=null;/.test(ed) && /function close\(\)\{ clearTimeout\(autoTimer\); _wishEditorFlush=null; ov\.remove\(\); if\(_afterClose\)setTimeout\(_afterClose,0\);\}/.test(ed));
 
 const lb = sliceBlock(html, 'function wishLightbox(im){', '/* ── 위시 보기 창');
 t.ok('전체 화면 사진도 Esc로 닫힘', /e\.key==='Escape'/.test(lb) && /removeEventListener\('keydown',onKey,true\)/.test(lb));
