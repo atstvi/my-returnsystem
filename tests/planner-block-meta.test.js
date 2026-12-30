@@ -32,7 +32,8 @@ t.ok('_planGoalReps: 완료해도 안 사라짐(미완료 게이트 없음)', /v
 t.ok('목표 대표 완료 판정(소속 다 완료면 done — 흐리게 남김)', /var _grDone = !!t\._planGoalRep && Number\(t\._repTotal\)>0 && Number\(t\._repDone\|\|0\)>=Number\(t\._repTotal\);\s*var _dayKey=t\.date\|\|_planDate;\s*var done=t\._planGoalRep \? _grDone :/.test(html));
 t.ok('_planGoalReps: 시간 있는 멤버로 위치·높이(완료 포함) + 90~180분 상한', /var timed=today\.filter\(_timed\);\s*if\(!timed\.length\)return;[\s\S]*?timed\.forEach\(function\(m\)\{[\s\S]*?var dur=Math\.max\(90, Math\.min\(\(eMax-sMin\), 180\)\);/.test(html));
 t.ok('_planGoalReps: 진행 정보 저장(_repDone/_repTotal)', /_repMembers:today, _repDone:\(today\.length-undone\.length\), _repTotal:today\.length/.test(html));
-t.ok('대표 목록: 목표=미완료만, 일반=하위 전체', /var repChildren = isGoalRep \? repAll\.filter\(function\(x\)\{return !_effDone\(x\);\}\) : repAll;/.test(html));
+t.ok('대표 목록: 목표도 일반처럼 전체(완료는 줄 그어 제자리)', /var repChildren = repAll;/.test(html));
+t.ok('체크해도 순서 그대로(완료를 뒤로 밀지 않음)', !/_order=_order\.filter\(function\(x\)\{return !_effDone\(x\);\}\)/.test(html));
 t.ok('목표 대표는 체크 대신 진행 뱃지(🎯 done/total)', /if\(isGoalRep\)\{\s*var cnt=document\.createElement\('span'\); cnt\.className='plan-block-count'; cnt\.textContent='🎯 '\+repDoneN\+'\/'\+repTotal;/.test(html));
 t.ok('하위 행에 시각 표기(대표가 시간 다 못 덮으니)', /if\(\/\^\\d\{1,2\}:\\d\{2\}\$\/\.test\(String\(ch\.timeStart\|\|''\)\)\)\{ var tmc=document\.createElement\('span'\); tmc\.className='pbs-time'; tmc\.textContent=ch\.timeStart;/.test(html));
 t.ok('블록 안에 하위/소속 할일 목록 렌더', /if\(repChildren\.length && hgt>52\)\{[\s\S]*?subs\.className='plan-block-subs'[\s\S]*?pbs-check plan-block-ctl[\s\S]*?pbs-name/.test(html));
